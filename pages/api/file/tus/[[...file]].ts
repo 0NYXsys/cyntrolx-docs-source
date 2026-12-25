@@ -1,8 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 
-import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
-import { getLimits } from "@/ee/limits/server";
-import { MultiRegionS3Store } from "@/ee/features/storage/s3-store";
+import { isTeamPausedById } from "@/cx/plan";
+import { getLimits } from "@/cx/limits";
+import { uploadStore } from "@/cx/storage/tus-store";
 import { CopyObjectCommand } from "@aws-sdk/client-s3";
 import { Server } from "@tus/server";
 import { getServerSession } from "next-auth/next";
@@ -48,7 +48,7 @@ const tusServer = new Server({
   maxSize: 1024 * 1024 * 1024 * 2, // 2 GiB
   respectForwardedHeaders: true,
   locker,
-  datastore: new MultiRegionS3Store(),
+  datastore: uploadStore,
   namingFunction(req, metadata) {
     const { teamId, fileName } = metadata as {
       teamId: string;

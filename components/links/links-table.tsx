@@ -4,9 +4,7 @@ import { useRouter } from "next/router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useTeam } from "@/context/team-context";
-import { InviteViewersModal } from "@/ee/features/dataroom-invitations/components/invite-viewers-modal";
-import { invitationEmailSchema } from "@/ee/features/dataroom-invitations/lib/schema/dataroom-invitations";
-import { PlanEnum } from "@/ee/stripe/constants";
+import { PlanEnum } from "@/cx/plan";
 import { DocumentVersion, LinkAudienceType } from "@prisma/client";
 import { isWithinInterval, subMinutes } from "date-fns";
 import {
@@ -113,12 +111,21 @@ const isDocumentProcessing = (version?: DocumentVersion) => {
   );
 };
 
+// Host shown in the links table (CyntrolX Docs: the install's own address).
+const linkHostLabel = () => {
+  try {
+    return new URL(process.env.NEXT_PUBLIC_BASE_URL ?? "").host;
+  } catch {
+    return "";
+  }
+};
+
 // Full URL helper
 const getFullUrl = (link: LinkWithViews) => {
   if (link.domainId) {
     return `https://${link.domainSlug}/${link.slug}`;
   }
-  return `${process.env.NEXT_PUBLIC_MARKETING_URL}/view/${link.id}`;
+  return `${process.env.NEXT_PUBLIC_BASE_URL}/view/${link.id}`;
 };
 
 // Display URL helper - shows the path portion that fits the cell
@@ -126,7 +133,7 @@ const getDisplayUrl = (link: LinkWithViews) => {
   if (link.domainId) {
     return `${link.domainSlug}/${link.slug}`;
   }
-  return `papermark.com/view/${link.id}`;
+  return `${linkHostLabel()}/view/${link.id}`;
 };
 
 // Link URL cell component - displays URL with click-to-copy hover overlay
@@ -315,9 +322,9 @@ export default function LinksTable({
 
   const { isMobile } = useMediaQuery();
   const { isFeatureEnabled } = useFeatureFlags();
-  const canInviteViewers =
-    isDataroomsPlus ||
-    ((isDatarooms || isTrial) && isFeatureEnabled("dataroomInvitations"));
+  // CyntrolX Docs: e-mail invitations to data rooms (an upstream enterprise
+  // feature) are not part of this build; share the link instead.
+  const canInviteViewers = false;
 
   let processedLinks = useMemo(() => {
     if (!links?.length) return [];
@@ -453,7 +460,7 @@ export default function LinksTable({
     }
 
     const { previewToken } = await response.json();
-    const previewLink = `${process.env.NEXT_PUBLIC_MARKETING_URL}/view/${link.id}?previewToken=${previewToken}`;
+    const previewLink = `${process.env.NEXT_PUBLIC_BASE_URL}/view/${link.id}?previewToken=${previewToken}`;
 
     window.open(previewLink, "_blank");
   };
@@ -509,15 +516,7 @@ export default function LinksTable({
       return;
     }
 
-    const sanitizedEmails = Array.from(
-      new Set(
-        (link.allowList ?? []).filter(
-          (value) => invitationEmailSchema.safeParse(value).success,
-        ),
-      ),
-    );
-
-    setInviteDefaultEmails(sanitizedEmails);
+    setInviteDefaultEmails([]);
     setInviteLink(link);
     setIsInviteModalOpen(true);
   };
@@ -686,7 +685,7 @@ export default function LinksTable({
   );
 
   // Collapsible state for "All Links" section (document pages only)
-  const ALL_LINKS_COLLAPSED_KEY = "papermark-all-links-collapsed";
+  const ALL_LINKS_COLLAPSED_KEY = "cxdocs-all-links-collapsed";
   const [isAllLinksOpen, setIsAllLinksOpen] = useState<boolean>(true);
 
   // Load collapse state from localStorage on mount
@@ -1015,41 +1014,12 @@ export default function LinksTable({
                             <Settings2Icon className="mr-2 h-4 w-4" />
                             Edit Link
                           </DropdownMenuItem>
-                          {/* Dataroom-only: Edit File Permissions */}
-                          {isDataroom &&
-                            link.audienceType !== LinkAudienceType.GROUP && (
-                              <DropdownMenuItem
-                                onClick={() => handleEditPermissions(link)}
-                              >
-                                <FileSlidersIcon className="mr-2 h-4 w-4" />
-                                Edit File Permissions
-                              </DropdownMenuItem>
-                            )}
                           <DropdownMenuItem
                             onClick={() => handlePreviewLink(link)}
                           >
                             <EyeIcon className="mr-2 h-4 w-4" />
                             Preview Link
                           </DropdownMenuItem>
-                          {/* Dataroom-only: Send Invitations */}
-                          {isDataroom && (
-                            <DropdownMenuItem
-                              onClick={() =>
-                                canInviteViewers
-                                  ? handleSendInvitations(link)
-                                  : setShowInviteUpgrade(true)
-                              }
-                            >
-                              {canInviteViewers ? (
-                                <SendIcon className="mr-2 h-4 w-4" />
-                              ) : (
-                                <CrownIcon className="mr-2 h-4 w-4" />
-                              )}
-                              {canInviteViewers
-                                ? "Send Invitations"
-                                : "Upgrade to send via email"}
-                            </DropdownMenuItem>
-                          )}
                           <DropdownMenuItem
                             disabled={!canAddLinks}
                             onClick={() => handleDuplicateLink(link)}
@@ -1192,49 +1162,6 @@ export default function LinksTable({
               initialView={openLinkSheetToFiles ? "files" : undefined}
             />
 
-            {inviteLink ? (
-              <InviteViewersModal
-                open={isInviteModalOpen}
-                setOpen={(open) => {
-                  setIsInviteModalOpen(open);
-                  if (!open) {
-                    setInviteLink(null);
-                  }
-                }}
-                dataroomId={targetId}
-                dataroomName={dataroomDisplayName}
-                groupId={inviteLink.groupId ?? undefined}
-                linkId={inviteLink.id}
-                defaultEmails={inviteDefaultEmails}
-                canSend={canInviteViewers}
-                onSuccess={() => {
-                  if (linksApiRoute) {
-                    mutate(linksApiRoute);
-                  }
-                  setInviteLink(null);
-                  // Invitees land on the room's participant list, where their
-                  // invited status and access now show up. The list is cached,
-                  // so drop it first or the fresh invite would not be there.
-                  if (targetType === "DATAROOM" && targetId) {
-                    mutate(
-                      (key) =>
-                        typeof key === "string" &&
-                        key.includes(`/datarooms/${targetId}/visitors`),
-                      undefined,
-                      { revalidate: true },
-                    );
-                    router.push(`/datarooms/${targetId}/participants`);
-                  }
-                }}
-              />
-            ) : null}
-            <UpgradePlanModal
-              clickedPlan={PlanEnum.DataRoomsPlus}
-              trigger="links_table_invite_upgrade"
-              highlightItem={["email-invite"]}
-              open={showInviteUpgrade}
-              setOpen={setShowInviteUpgrade}
-            />
           </>
         ) : (
           <LinkSheet

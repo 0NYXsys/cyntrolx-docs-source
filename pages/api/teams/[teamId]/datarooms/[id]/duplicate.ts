@@ -1,7 +1,7 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
-import { getLimits } from "@/ee/limits/server";
+import { isTeamPausedById } from "@/cx/plan";
+import { getLimits } from "@/cx/limits";
 import {
   Dataroom,
   DataroomBrand,

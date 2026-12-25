@@ -1,5 +1,7 @@
 import { log } from "@/lib/utils";
 
+// Modified for CyntrolX Docs (2026-11-14): the notification is queued on the
+// local job queue instead of an HTTP call to a hosted function.
 export default async function sendNotification({
   viewId,
   locationData,
@@ -12,22 +14,18 @@ export default async function sendNotification({
     city: string;
   };
 }) {
-  return await fetch(`${process.env.NEXTAUTH_URL}/api/jobs/send-notification`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${process.env.INTERNAL_API_KEY}`,
-    },
-    body: JSON.stringify({ viewId: viewId, locationData }),
-  })
-    .then(() => {})
-    .catch((error) => {
-      log({
-        message: `Failed to fetch notifications job in _/api/views_ route. \n\n Error: ${error} \n\n*Metadata*: \`{viewId: ${viewId}}\``,
-        type: "error",
-        mention: true,
-      });
+  const { notifyViewTask } = await import("@/cx/jobs/notify-view");
+  try {
+    await notifyViewTask.trigger(
+      { viewId, locationData },
+      { idempotencyKey: `notify-view:${viewId}`, tags: [`view_${viewId}`] },
+    );
+  } catch (error) {
+    log({
+      message: `Failed to queue view notification for viewId ${viewId}: ${error}`,
+      type: "error",
     });
+  }
 }
 
 export async function sendViewerInvitation({

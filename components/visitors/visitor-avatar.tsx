@@ -1,8 +1,7 @@
 import { ArchiveIcon } from "lucide-react";
 
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 
-import { generateGravatarHash } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 
 import { BadgeTooltip } from "../ui/tooltip";
@@ -77,12 +76,6 @@ export const VisitorAvatar = ({
         className,
       )}
     >
-      <AvatarImage
-        src={`https://gravatar.com/avatar/${generateGravatarHash(
-          viewerEmail,
-        )}?s=80&d=404`}
-      />
-
       <AvatarFallback
         className={`${getColorFromHash(
           hashString(viewerEmail),

@@ -1,42 +1,36 @@
+// Modified for CyntrolX Docs (2026-11-14): product metadata and brand font.
 import { Metadata } from "next";
-import { Inter } from "next/font/google";
+
+import { PRODUCT_DESCRIPTION, PRODUCT_NAME, appUrl } from "@/cx/brand";
 
 import "@/styles/globals.css";
 
-const inter = Inter({ subsets: ["latin"] });
-
-const data = {
-  description:
-    "Papermark is an open-source document sharing infrastructure. Free alternative to Docsend with custom domain. Manage secure document sharing with real-time analytics.",
-  title: "Papermark | The Open Source DocSend Alternative",
-  url: "/",
-};
+// No Next.js data cache for fetch() here (CVE-2026-64647, CVE-2026-64648,
+// GHSA-pc58-hwjq-p385; see docs/SECURITY-ADVISORIES.md).
+export const fetchCache = "force-no-store";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://www.papermark.com"),
-  title: data.title,
-  description: data.description,
-  openGraph: {
-    title: data.title,
-    description: data.description,
-    url: data.url,
-    siteName: "Papermark",
-    images: [
-      {
-        url: "/_static/meta-image.png",
-        width: 800,
-        height: 600,
-      },
+  metadataBase: new URL(appUrl()),
+  title: PRODUCT_NAME,
+  description: PRODUCT_DESCRIPTION,
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/favicon.svg", type: "image/svg+xml" },
     ],
-    locale: "en_US",
+  },
+  openGraph: {
+    title: PRODUCT_NAME,
+    description: PRODUCT_DESCRIPTION,
+    siteName: PRODUCT_NAME,
+    images: [{ url: "/_static/cyntrolx-docs-og.png", width: 1200, height: 630 }],
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: data.title,
-    description: data.description,
-    creator: "@papermarkio",
-    images: ["/_static/meta-image.png"],
+    title: PRODUCT_NAME,
+    description: PRODUCT_DESCRIPTION,
+    images: ["/_static/cyntrolx-docs-og.png"],
   },
 };
 
@@ -46,8 +40,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
-      <body className={inter.className}>{children}</body>
+    <html lang="en" suppressHydrationWarning>
+      <body className="font-sans">{children}</body>
     </html>
   );
 }

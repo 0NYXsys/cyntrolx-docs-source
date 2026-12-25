@@ -1,3 +1,4 @@
+import { ADVANCED_EXCEL_MODE_UNAVAILABLE } from "@/cx/settings";
 import { NextApiRequest, NextApiResponse } from "next";
 
 import { getServerSession } from "next-auth/next";
@@ -22,9 +23,10 @@ const isValidIANATimezone = (tz: string): boolean => {
 const updateSettingsSchema = z.object({
   timezone: z
     .string()
-    .refine(isValidIANATimezone, (tz) => ({
-      message: `Invalid timezone: "${tz}" is not a valid IANA timezone identifier. Examples of valid timezones: "America/New_York", "Europe/London", "Asia/Tokyo".`,
-    }))
+    .refine(isValidIANATimezone, {
+      error: (issue) =>
+        `Invalid timezone: "${String(issue.input)}" is not a valid IANA timezone identifier. Examples of valid timezones: "America/New_York", "Europe/London", "Asia/Tokyo".`,
+    })
     .optional(),
   replicateDataroomFolders: z.boolean().optional(),
   enableExcelAdvancedMode: z.boolean().optional(),
@@ -97,6 +99,9 @@ export default async function handle(
 
       const { timezone, replicateDataroomFolders, enableExcelAdvancedMode } =
         result.data;
+      if (enableExcelAdvancedMode) {
+        return res.status(400).json({ error: ADVANCED_EXCEL_MODE_UNAVAILABLE });
+      }
 
       // Build update object with only provided fields
       const updateData: {

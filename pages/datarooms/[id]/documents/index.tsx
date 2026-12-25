@@ -11,7 +11,6 @@ import {
   useDataroomSearch,
 } from "@/lib/swr/use-dataroom";
 
-import DownloadDataroomButton from "@/components/datarooms/actions/download-dataroom";
 import GenerateIndexButton from "@/components/datarooms/actions/generate-index-button";
 import RebuildIndexButton from "@/components/datarooms/actions/rebuild-index-button";
 import { DataroomItemsList } from "@/components/datarooms/dataroom-items-list";
@@ -59,7 +58,6 @@ export default function Documents() {
               linkText="Learn more"
               content="Learn how to add and organize documents."
               key="documents"
-              link="https://www.papermark.com/help/article/create-data-room"
             >
               <CircleHelpIcon className="h-4 w-4 shrink-0 text-muted-foreground hover:text-foreground" />
             </BadgeTooltip>
@@ -83,11 +81,6 @@ export default function Documents() {
                   teamId={teamInfo?.currentTeam?.id!}
                   dataroomId={dataroom?.id!}
                   disabled={dataroom?.isFrozen}
-                />
-                <DownloadDataroomButton
-                  teamId={teamInfo?.currentTeam?.id!}
-                  dataroomId={dataroom?.id!}
-                  dataroomName={dataroom?.name}
                 />
               </div>
               <div className="flex shrink-0 items-center gap-x-2">

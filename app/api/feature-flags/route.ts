@@ -3,6 +3,9 @@ import { NextResponse } from "next/server";
 import { getFeatureFlags } from "@/lib/featureFlags";
 
 export const runtime = "edge";
+// No Next.js data cache for fetch() here (CVE-2026-64647, CVE-2026-64648,
+// GHSA-pc58-hwjq-p385; see docs/SECURITY-ADVISORIES.md).
+export const fetchCache = "force-no-store";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);

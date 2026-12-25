@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { useTeam } from "@/context/team-context";
-import { PlanEnum } from "@/ee/stripe/constants";
+import { PlanEnum } from "@/cx/plan";
 import {
   CircleHelpIcon,
   MoreHorizontalIcon,
@@ -17,11 +17,10 @@ import { usePlan } from "@/lib/swr/use-billing";
 import { useDataroomMembers } from "@/lib/swr/use-dataroom-members";
 import useLimits from "@/lib/swr/use-limits";
 import { CustomUser, TeamRole } from "@/lib/types";
-import { generateGravatarHash } from "@/lib/utils";
 
 import { AddSeatModal } from "@/components/billing/add-seat-modal";
 import { AddTeamMembers } from "@/components/teams/add-team-member-modal";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -356,12 +355,6 @@ function PersonAvatar({
   const label = (name || email || "").trim();
   return (
     <Avatar className="h-8 w-8 shrink-0 border border-gray-200 dark:border-gray-800">
-      <AvatarImage
-        src={`https://gravatar.com/avatar/${generateGravatarHash(
-          email,
-        )}?s=80&d=404`}
-        alt={label}
-      />
       <AvatarFallback className="bg-gray-100 text-xs font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300">
         {label.charAt(0).toUpperCase()}
       </AvatarFallback>

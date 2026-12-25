@@ -1,9 +1,13 @@
-import { PlanEnum } from "@/ee/stripe/constants";
+import { PlanEnum } from "@/cx/plan";
 import { CrownIcon } from "lucide-react";
+import flags from "react-phone-number-input/flags";
 
 import { UpgradePlanModal } from "@/components/billing/upgrade-plan-modal";
 import { Button } from "@/components/ui/button";
 import UAIcon from "@/components/user-agent-icon";
+
+// Bundled SVG flag; no image from a hosted flag service.
+const USFlag = flags.US;
 
 export default function VisitorUserAgentPlaceholder() {
   return (
@@ -11,11 +15,11 @@ export default function VisitorUserAgentPlaceholder() {
       <div className="blur-[2px]">
         <div className="inline-flex items-center gap-x-1 pb-0.5 pl-1.5 text-sm text-muted-foreground md:pb-1 md:pl-2">
           <div className="flex items-center gap-x-1 px-1 opacity-50">
-            <img
-              alt="Preview"
-              src="https://flag.vercel.app/m/US.svg"
-              className="h-3 w-4"
-            />
+            {USFlag ? (
+              <span className="inline-flex h-3 w-4 overflow-hidden">
+                <USFlag title="United States" />
+              </span>
+            ) : null}
             <span className="text-muted-foreground">
               San Francisco, United States
             </span>

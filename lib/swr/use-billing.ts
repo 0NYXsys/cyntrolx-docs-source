@@ -1,11 +1,8 @@
-import { useMemo } from "react";
-
-import { useTeam } from "@/context/team-context";
-import { PLAN_NAME_MAP } from "@/ee/stripe/constants";
-import { SubscriptionDiscount } from "@/ee/stripe/functions/get-subscription-item";
-import useSWR from "swr";
-
-import { fetcher } from "@/lib/utils";
+// Modified for CyntrolX Docs (2026-11-14): a self-hosted install has no
+// billing. Every team runs on one plan with every core feature enabled, so the
+// hook answers from constants instead of calling a billing API. Operator caps
+// live in cx/limits.
+import { PLAN_NAME_MAP, SELF_HOSTED_PLAN } from "@/cx/plan";
 
 export type BasePlan =
   | "free"
@@ -18,104 +15,40 @@ export type BasePlan =
   | "datarooms-premium"
   | "datarooms-unlimited";
 
-type PlanWithTrial = `${BasePlan}+drtrial`;
-type PlanWithOld = `${BasePlan}+old` | `${BasePlan}+drtrial+old`;
+const PLAN: BasePlan = SELF_HOSTED_PLAN as BasePlan;
 
-type PlanResponse = {
-  plan: BasePlan | PlanWithTrial | PlanWithOld;
-  startsAt: Date | null;
-  endsAt: Date | null;
-  pausedAt: Date | null;
-  pauseStartsAt: Date | null;
-  pauseEndsAt: Date | null;
-  isPaused: boolean;
-  cancelledAt: Date | null;
-  trialEndsAt: Date | null;
-  isCustomer: boolean;
-  subscriptionCycle: "monthly" | "yearly";
-  discount: SubscriptionDiscount | null;
+const STATE = {
+  plan: PLAN,
+  planName: PLAN_NAME_MAP[PLAN],
+  originalPlan: PLAN as string,
+  trial: null as string | null,
+  isTrial: false,
+  isOldAccount: false,
+  isCustomer: true,
+  isAnnualPlan: false,
+  startsAt: null as Date | null,
+  endsAt: null as Date | null,
+  cancelledAt: null as Date | null,
+  trialEndsAt: null as Date | null,
+  pausedAt: null as Date | null,
+  isPaused: false,
+  isCancelled: false,
+  pauseStartsAt: null as Date | null,
+  pauseEndsAt: null as Date | null,
+  discount: null as null,
+  isFree: false,
+  isStarter: false,
+  isPro: false,
+  isBusiness: false,
+  isDatarooms: true,
+  isDataroomsPlus: true,
+  isDataroomsPremium: true,
+  isDataroomsUnlimited: true,
+  loading: false,
+  error: undefined as unknown,
+  mutate: async () => undefined,
 };
 
-interface PlanDetails {
-  plan: BasePlan | null;
-  trial: string | null;
-  old: boolean;
-}
-
-function parsePlan(plan: BasePlan | PlanWithTrial | PlanWithOld): PlanDetails {
-  if (!plan || typeof plan !== "string") {
-    return { plan: null, trial: null, old: false };
-  }
-
-  try {
-    // Split the plan on '+'
-    const parts = plan.split("+");
-    return {
-      plan: parts[0] as BasePlan, // Always the base plan
-      trial: parts.includes("drtrial") ? "drtrial" : null, // 'drtrial' if present, otherwise null
-      old: parts.includes("old"), // true if 'old' is present, otherwise false
-    };
-  } catch (error) {
-    console.error("Error parsing plan:", error);
-    return { plan: null, trial: null, old: false };
-  }
-}
-
-export function usePlan({
-  withDiscount = false,
-}: { withDiscount?: boolean } = {}) {
-  const teamInfo = useTeam();
-  const teamId = teamInfo?.currentTeam?.id;
-
-  const {
-    data: plan,
-    error,
-    mutate,
-  } = useSWR<PlanResponse>(
-    teamId
-      ? `/api/teams/${teamId}/billing/plan${withDiscount ? "?withDiscount=true" : ""}`
-      : null,
-    fetcher,
-  );
-
-  // Parse the plan using the parsing function
-  const parsedPlan = useMemo(() => {
-    if (!plan || !plan.plan) {
-      return { plan: null, trial: null, old: false };
-    }
-    return parsePlan(plan.plan);
-  }, [plan]);
-
-  return {
-    plan: parsedPlan.plan ?? "free",
-    planName: PLAN_NAME_MAP[parsedPlan.plan ?? "free"],
-    originalPlan: parsedPlan.plan + (parsedPlan.old ? "+old" : ""),
-    trial: parsedPlan.trial,
-    isTrial: !!parsedPlan.trial,
-    isOldAccount: parsedPlan.old,
-    isCustomer: plan?.isCustomer,
-    isAnnualPlan: plan?.subscriptionCycle === "yearly",
-    startsAt: plan?.startsAt,
-    endsAt: plan?.endsAt,
-    cancelledAt: plan?.cancelledAt,
-    trialEndsAt: plan?.trialEndsAt ?? null,
-    pausedAt: plan?.pausedAt,
-    isPaused: plan?.isPaused ?? false,
-    isCancelled: !!plan?.cancelledAt,
-    pauseStartsAt: plan?.pauseStartsAt,
-    pauseEndsAt: plan?.pauseEndsAt,
-    discount: plan?.discount || null,
-    isFree: parsedPlan.plan === "free",
-    isStarter: parsedPlan.plan === "starter",
-    isPro: parsedPlan.plan === "pro",
-    isBusiness: parsedPlan.plan === "business",
-    isDatarooms:
-      parsedPlan.plan === "datarooms" || parsedPlan.plan === "datarooms-plus" || parsedPlan.plan === "datarooms-premium" || parsedPlan.plan === "datarooms-unlimited",
-    isDataroomsPlus: parsedPlan.plan === "datarooms-plus" || parsedPlan.plan === "datarooms-premium" || parsedPlan.plan === "datarooms-unlimited",
-    isDataroomsPremium: parsedPlan.plan === "datarooms-premium" || parsedPlan.plan === "datarooms-unlimited",
-    isDataroomsUnlimited: parsedPlan.plan === "datarooms-unlimited",
-    loading: !plan && !error && !!teamId, // Only show loading if we have a teamId but no data
-    error,
-    mutate,
-  };
+export function usePlan(_opts: { withDiscount?: boolean } = {}) {
+  return STATE;
 }

@@ -89,7 +89,6 @@ export default function WatermarkSection({
     <div className="pb-5">
       <LinkItem
         title="Dynamic watermarking"
-        link="https://www.papermark.com/help/article/document-watermark"
         tooltipContent="Add a dynamic watermark to your content."
         enabled={enabled}
         action={handleWatermarkToggle}

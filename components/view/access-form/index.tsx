@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { resolveBrandLogo } from "@/ee/features/branding/lib/brand-logo";
+import { resolveBrandLogo } from "@/cx/branding";
+
+import { ProductWordmark } from "@/components/shared/product-wordmark";
+import { SourceLink } from "@/components/shared/source-link";
 import { Brand, CustomField, DataroomBrand, LinkType } from "@prisma/client";
 import { ArrowUpRightIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -98,9 +101,9 @@ export default function AccessForm({
   // The server only leaves this set when the override actually applies.
   const customPrivacyPolicyUrl =
     brand && "privacyPolicyUrl" in brand ? brand.privacyPolicyUrl : null;
+  // CyntrolX Docs: the operator's privacy notice (NEXT_PUBLIC_PRIVACY_URL).
   const privacyPolicyUrl =
-    customPrivacyPolicyUrl ||
-    `${process.env.NEXT_PUBLIC_MARKETING_URL}/privacy`;
+    customPrivacyPolicyUrl || process.env.NEXT_PUBLIC_PRIVACY_URL || null;
 
   const isSigningAgreement =
     signingProvider === "DOCUMENSO" || agreementContentType === "SIGNING";
@@ -198,12 +201,18 @@ export default function AccessForm({
               />
             </div>
           </nav>
+        ) : resolvedBrandLogo.kind === "default" ? (
+          <nav className="w-full">
+            <div className="flex h-16 items-center px-6 lg:px-8">
+              <ProductWordmark color={accessFormTheme.textColor} />
+            </div>
+          </nav>
         ) : null}
 
         <div className="flex flex-1 flex-col px-6 pb-12 pt-8 lg:px-8">
           <div className="sm:mx-auto sm:w-full sm:max-w-md">
             <h1
-              className="mt-10 text-2xl font-bold leading-9 tracking-tight text-white"
+              className="mt-10 text-[28px] font-medium leading-[1.15] tracking-[-0.03em] text-white"
               style={{ color: accessFormTheme.textColor }}
             >
               {linkWelcomeMessage ||
@@ -293,33 +302,35 @@ export default function AccessForm({
                     "footer.sharedSecurelyVia",
                     "This document is securely shared with you using",
                   )}{" "}
-              <a
-                href="https://www.papermark.com"
-                target="_blank"
-                rel="noopener noreferrer"
+              <span
                 className="font-medium"
                 style={{ color: accessFormTheme.mutedTextColor }}
               >
-                {t("footer.papermark", "Papermark")}
-              </a>
+                CyntrolX Docs
+              </span>
               .
             </p>
           ) : null}
-          <p
-            className="text-center text-sm tracking-tight"
-            style={{ color: accessFormTheme.subtleTextColor }}
-          >
-            {t("footer.seeHowWeProtect", "See how we protect your data in our")}{" "}
-            <a
-              href={privacyPolicyUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-0.5"
-              style={{ color: accessFormTheme.mutedTextColor }}
+          {privacyPolicyUrl ? (
+            <p
+              className="text-center text-sm tracking-tight"
+              style={{ color: accessFormTheme.subtleTextColor }}
             >
-              <span>{t("footer.privacyPolicy", "Privacy Policy")}</span>
-              <ArrowUpRightIcon className="h-3 w-3" />
-            </a>
+              {t("footer.seeHowWeProtect", "See how we protect your data in our")}{" "}
+              <a
+                href={privacyPolicyUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-0.5"
+                style={{ color: accessFormTheme.mutedTextColor }}
+              >
+                <span>{t("footer.privacyPolicy", "Privacy Policy")}</span>
+                <ArrowUpRightIcon className="h-3 w-3" />
+              </a>
+            </p>
+          ) : null}
+          <p className="text-center text-xs" style={{ color: accessFormTheme.subtleTextColor }}>
+            <SourceLink />
           </p>
         </div>
       </div>

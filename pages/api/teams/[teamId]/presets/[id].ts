@@ -115,7 +115,7 @@ export default async function handle(
       if (error instanceof ZodError) {
         return res.status(400).json({
           message: "Invalid preset data",
-          errors: error.errors,
+          errors: error.issues,
         });
       }
       errorhandler(error, res);

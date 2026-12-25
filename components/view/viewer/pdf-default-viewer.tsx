@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { useTeam } from "@/context/team-context";
+import { PDFJS_DOCUMENT_OPTIONS } from "@/cx/pdfjs";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { Document, Page, pdfjs } from "react-pdf";
 
@@ -12,7 +13,13 @@ import Nav from "@/components/view/nav";
 
 import { AwayPoster } from "./away-poster";
 
-pdfjs.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
+// Modified for CyntrolX Docs (2026-11-14): the worker is served from this
+// origin. The Content-Security-Policy (cx/csp.ts) allows scripts and workers
+// from 'self' only, and the viewer must not run code from a CDN. It is a copy
+// of pdfjs-dist/build/pdf.worker.min.mjs because the Next.js 14 minifier
+// rejects the ES-module worker as a bundled asset;
+// tests/unit/pdfjs-options.test.ts keeps the copy identical to the package.
+pdfjs.GlobalWorkerOptions.workerSrc = `/vendor/pdfjs/${pdfjs.version}/pdf.worker.min.mjs`;
 
 export default function PDFViewer(props: any) {
   const { isPreview, linkId, documentId, viewId } = props.navData;
@@ -183,12 +190,6 @@ export default function PDFViewer(props: any) {
     setLoading(false);
   }
 
-  const options = {
-    cMapUrl: "cmaps/",
-    cMapPacked: true,
-    standardFontDataUrl: "standard_fonts/",
-  };
-
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       switch (event.key) {
@@ -297,7 +298,7 @@ export default function PDFViewer(props: any) {
           <Document
             file={props.file}
             onLoadSuccess={onDocumentLoadSuccess}
-            options={options}
+            options={PDFJS_DOCUMENT_OPTIONS}
             renderMode="canvas"
             className=""
           >

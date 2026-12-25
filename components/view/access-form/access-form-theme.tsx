@@ -9,8 +9,15 @@ const defaultTheme = createAdaptiveSurfacePalette(undefined);
 
 const AccessFormThemeContext = createContext<AccessFormTheme>(defaultTheme);
 
+// Modified for CyntrolX Docs (2026-11-14): without a stored accent the access
+// form uses the product surface (#08070d) and a violet primary button.
 export function createAccessFormTheme(accentColor: string | null | undefined) {
-  return createAdaptiveSurfacePalette(accentColor || "#000000");
+  if (accentColor) return createAdaptiveSurfacePalette(accentColor);
+  return {
+    ...createAdaptiveSurfacePalette("#08070d"),
+    ctaBgColor: "#713dff",
+    ctaTextColor: "#ffffff",
+  };
 }
 
 export function AccessFormThemeProvider({

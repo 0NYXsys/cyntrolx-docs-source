@@ -1,24 +1,19 @@
+// Rewritten for CyntrolX Docs (2026-11-14) on the shared e-mail layout.
 import React from "react";
 
 import {
-  Body,
-  Button,
-  Container,
-  Head,
-  Html,
-  Preview,
-  Section,
-  Tailwind,
-  Text,
-} from "react-email";
-
-import { Footer } from "./shared/footer";
+  EmailButton,
+  EmailFacts,
+  EmailLayout,
+  EmailText,
+  appLink,
+} from "./shared/layout";
 
 export default function ViewedDataroom({
-  dataroomId = "123",
-  dataroomName = "Example Dataroom",
-  linkName = "Dataroom",
-  viewerEmail,
+  dataroomId = "cm3k9x2v40001",
+  dataroomName = "Series B data room",
+  linkName = "Investor access",
+  viewerEmail = "lena.berg@contoso.example",
   locationString,
 }: {
   dataroomId: string;
@@ -27,63 +22,34 @@ export default function ViewedDataroom({
   viewerEmail: string | null;
   locationString?: string;
 }) {
+  const who = viewerEmail ?? "Someone";
   return (
-    <Html>
-      <Head />
-      <Preview>See who visited your dataroom</Preview>
-      <Tailwind>
-        <Body className="mx-auto my-auto bg-white font-sans">
-          <Container className="mx-auto my-10 w-[465px] p-5">
-            <Text className="mx-0 mb-8 mt-4 p-0 text-center text-2xl font-normal">
-              <span className="font-bold tracking-tighter">Papermark</span>
-            </Text>
-            <Text className="mx-0 my-7 p-0 text-center text-xl font-semibold text-black">
-              New Dataroom Visitor
-            </Text>
-            <Text className="text-sm leading-6 text-black">
-              Your dataroom{" "}
-              <span className="font-semibold">{dataroomName}</span> was just
-              viewed by{" "}
-              <span className="font-semibold">
-                {viewerEmail ? `${viewerEmail}` : `someone`}
-              </span>
-              {locationString ? (
-                <span>
-                  {" "}
-                  in <span className="font-semibold">{locationString}</span>
-                </span>
-              ) : null}{" "}
-              from the link <span className="font-semibold">{linkName}</span>.
-            </Text>
-            <Text className="text-sm leading-6 text-black">
-              You can get the detailed engagement analytics like time-spent per
-              document page and total duration for this dataroom on Papermark.
-            </Text>
-            <Section className="my-8 text-center">
-              <Button
-                className="rounded bg-black text-center text-xs font-semibold text-white no-underline"
-                href={`https://app.papermark.com/datarooms/${dataroomId}`}
-                style={{ padding: "12px 20px" }}
-              >
-                See my dataroom insights
-              </Button>
-            </Section>
-
-            <Footer
-              footerText={
-                <>
-                  If you have any feedback or questions about this email, simply
-                  reply to it. I&apos;d love to hear from you!
-                  <br />
-                  <br />
-                  To stop email notifications for this link, edit the link and
-                  uncheck &quot;Receive email notification&quot;.
-                </>
-              }
-            />
-          </Container>
-        </Body>
-      </Tailwind>
-    </Html>
+    <EmailLayout
+      preview={`${who} entered ${dataroomName}`}
+      eyebrow="New visit"
+      title={`${who} entered ${dataroomName}`}
+      footer={
+        <>
+          You receive this e-mail because notifications are on for the link
+          &ldquo;{linkName}&rdquo;. Turn them off in the link settings.
+        </>
+      }
+    >
+      <EmailText>
+        The data room was opened through one of your shared links. Documents
+        opened and time spent are in the room&apos;s analytics.
+      </EmailText>
+      <EmailFacts
+        rows={[
+          ["Visitor", who],
+          ["Data room", dataroomName],
+          ["Link", linkName],
+          ...(locationString ? ([["Location", locationString]] as [string, string][]) : []),
+        ]}
+      />
+      <EmailButton href={appLink(`/datarooms/${dataroomId}/analytics`)}>
+        Open data room analytics
+      </EmailButton>
+    </EmailLayout>
   );
 }

@@ -4,7 +4,7 @@ import { useRouter } from "next/router";
 import { useEffect, useRef, useState } from "react";
 
 import { TeamContextType } from "@/context/team-context";
-import { PlanEnum } from "@/ee/stripe/constants";
+import { PlanEnum } from "@/cx/plan";
 import {
   BetweenHorizontalStartIcon,
   ChevronRight,
@@ -89,7 +89,7 @@ export default function DocumentsCard({
 
   function handleCopyToClipboard(id: string) {
     copyToClipboard(
-      `${process.env.NEXT_PUBLIC_MARKETING_URL}/view/${id}`,
+      `${process.env.NEXT_PUBLIC_BASE_URL}/view/${id}`,
       "Link copied to clipboard.",
     );
   }

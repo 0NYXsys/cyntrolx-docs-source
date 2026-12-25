@@ -1,6 +1,6 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
+import { isTeamPausedById } from "@/cx/plan";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { Prisma } from "@prisma/client";
 import { getServerSession } from "next-auth/next";
@@ -14,11 +14,6 @@ import { CustomUser } from "@/lib/types";
 import { log, serializeFileSize } from "@/lib/utils";
 import { supportsAdvancedExcelMode } from "@/lib/utils/get-content-type";
 import { documentUploadSchema } from "@/lib/zod/url-validation";
-
-export const config = {
-  // in order to enable `waitUntil` function
-  supportsResponseStreaming: true,
-};
 
 export default async function handle(
   req: NextApiRequest,
@@ -409,12 +404,12 @@ export default async function handle(
 
     if (!validationResult.success) {
       log({
-        message: `Document upload validation failed for teamId: ${teamId}. Errors: ${JSON.stringify(validationResult.error.errors)}`,
+        message: `Document upload validation failed for teamId: ${teamId}. Errors: ${JSON.stringify(validationResult.error.issues)}`,
         type: "error",
       });
       return res.status(400).json({
         error: "Invalid document upload data",
-        details: validationResult.error.errors,
+        details: validationResult.error.issues,
       });
     }
 

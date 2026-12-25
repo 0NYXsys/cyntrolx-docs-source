@@ -82,7 +82,7 @@ const SIGNING_EMBED_CSS = `
     }
 
     /* Flatten Documenso's heavy default shadows so the header and the
-       completed/waiting states sit cleanly inside the Papermark sheet. */
+       completed/waiting states sit cleanly inside the access sheet. */
     .embed--DocumentWidgetHeader,
     .embed--DocumentCompleted,
     .embed--WaitingForTurn {
@@ -90,12 +90,9 @@ const SIGNING_EMBED_CSS = `
     }
   `;
 
-const EmbedDirectTemplate = dynamic(
-  () => import("@documenso/embed-react").then((mod) => mod.EmbedDirectTemplate),
-  {
-    ssr: false,
-  },
-);
+// CyntrolX Docs: e-signature agreements are not available; the signing
+// branch below is never reached because such links are refused server-side.
+const EmbedDirectTemplate = (_props: Record<string, unknown>) => null;
 
 type AgreementSigningSession = {
   agreementResponseId: string;
@@ -197,7 +194,7 @@ export default function AgreementSection({
   const isChecked = !!data.hasConfirmedAgreement;
   const protectedLinkLabel = hideFooterOnAccessForm
     ? "protected link"
-    : "protected Papermark link";
+    : "protected link";
   const visitorEmail = typeof data.email === "string" ? data.email.trim() : "";
   const visitorName = typeof data.name === "string" ? data.name.trim() : "";
   const currentSigningIdentity = `${visitorEmail}\n${visitorName}`;
@@ -751,7 +748,7 @@ export default function AgreementSection({
                     name={data.name ?? undefined}
                     lockName={!!data.name}
                     onDocumentCompleted={handleDocumentCompleted}
-                    onDocumentError={(error) => toast.error(error)}
+                    onDocumentError={(error: string) => toast.error(error)}
                   />
                 </div>
               ) : (

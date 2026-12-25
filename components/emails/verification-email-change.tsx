@@ -1,18 +1,7 @@
+// Rewritten for CyntrolX Docs (2026-11-14) on the shared e-mail layout.
 import React from "react";
 
-import {
-  Body,
-  Container,
-  Head,
-  Heading,
-  Html,
-  Link,
-  Section,
-  Tailwind,
-  Text,
-} from "react-email";
-
-import { Footer } from "./shared/footer";
+import { EmailButton, EmailLayout, EmailText } from "./shared/layout";
 
 interface ConfirmEmailChangeProps {
   email: string;
@@ -21,59 +10,23 @@ interface ConfirmEmailChangeProps {
 }
 
 export function ConfirmEmailChange({
-  email = "email@example.com",
-  newEmail = "new@example.com",
-  confirmUrl = "https://www.papermark.com",
+  email = "ana.keller@northwind.example",
+  newEmail = "ana@northwind.example",
+  confirmUrl = "http://localhost:3000",
 }: ConfirmEmailChangeProps) {
   return (
-    <Html>
-      <Head />
-      <Tailwind>
-        <Body className="mx-auto my-auto bg-white font-sans">
-          <Container className="mx-auto my-10 max-w-[500px] rounded border border-solid border-gray-200 px-10 py-5">
-            <Section>
-              <Text className="mx-0 mb-8 mt-4 p-0 text-center text-2xl font-normal">
-                <span className="font-bold tracking-tighter">Papermark</span>
-              </Text>
-              <Heading className="mx-0 my-7 p-0 text-center text-xl font-semibold text-black">
-                Confirm your email address change
-              </Heading>
-            </Section>
-            <Text className="text-sm leading-6 text-black">
-              An email address change was requested for Papermark. Follow the
-              link below to confirm the update from <strong>{email}</strong> to{" "}
-              <strong>{newEmail}</strong>.
-            </Text>
-            <Section className="my-8 text-center">
-              <Link
-                href={confirmUrl}
-                className="rounded bg-black text-center text-xs font-semibold text-white no-underline"
-                style={{ padding: "12px 20px" }}
-              >
-                Confirm email change
-              </Link>
-            </Section>
-            <Text className="text-sm leading-6 text-black">
-              or copy and paste this URL into your browser:
-            </Text>
-            <Text className="max-w-sm flex-wrap break-words font-medium text-purple-600 no-underline">
-              {confirmUrl.replace(/^https?:\/\//, "")}
-            </Text>
-            <Footer
-              footerText={
-                <>
-                  This email was intended for{" "}
-                  <span className="text-black">{email}</span>. If you were not
-                  expecting this email, you can ignore this email. If you have
-                  any feedback or questions about this email, simply reply to
-                  it.
-                </>
-              }
-            />
-          </Container>
-        </Body>
-      </Tailwind>
-    </Html>
+    <EmailLayout
+      preview="Confirm your new e-mail address"
+      eyebrow="Account"
+      title="Confirm your new e-mail address"
+      footer="If you did not ask for this change, ignore this e-mail; nothing changes."
+    >
+      <EmailText>
+        A change from {email} to {newEmail} was requested for your CyntrolX
+        Docs account.
+      </EmailText>
+      <EmailButton href={confirmUrl}>Confirm e-mail change</EmailButton>
+    </EmailLayout>
   );
 }
 

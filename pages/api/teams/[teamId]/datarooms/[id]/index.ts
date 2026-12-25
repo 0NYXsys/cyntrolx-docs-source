@@ -1,12 +1,10 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { resolveOwnedBrandId } from "@/ee/features/branding/lib/resolve-base-brand";
 import { DefaultPermissionStrategy, RootItemAccess } from "@prisma/client";
 
 import { withTeamApi } from "@/lib/api/auth/with-session-team";
 import { errorhandler } from "@/lib/errorHandler";
 import { getFeatureFlags } from "@/lib/featureFlags";
-import { isRequestListEnabled } from "@/lib/featureFlags/request-list";
 import prisma from "@/lib/prisma";
 
 // GET /api/teams/:teamId/datarooms/:id
@@ -125,13 +123,8 @@ const patchHandler = withTeamApi(
         });
       }
 
-      if (
-        requestListEnabled !== undefined &&
-        !isRequestListEnabled({
-          requestListFlag: featureFlags.requestList,
-          teamPlan: team.plan,
-        })
-      ) {
+      // CyntrolX Docs: request lists are an upstream enterprise feature.
+      if (requestListEnabled !== undefined) {
         return res.status(403).json({
           message: "This feature is not available in your plan",
         });
@@ -151,7 +144,7 @@ const patchHandler = withTeamApi(
       const nextBrandId =
         brandId === undefined
           ? undefined
-          : await resolveOwnedBrandId(team.id, brandId);
+          : null; // CyntrolX Docs: per-room brands are not supported
 
       const updatedDataroom = await prisma.$transaction(async (tx) => {
         const dataroom = await tx.dataroom.update({
@@ -196,9 +189,6 @@ const patchHandler = withTeamApi(
             }),
             ...(introductionContent !== undefined && {
               introductionContent,
-            }),
-            ...(typeof requestListEnabled === "boolean" && {
-              requestListEnabled,
             }),
           },
         });

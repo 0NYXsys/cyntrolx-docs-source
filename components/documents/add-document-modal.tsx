@@ -5,7 +5,7 @@ import { FormEvent, useEffect, useState } from "react";
 
 import { useTeam } from "@/context/team-context";
 import { useUploadProgress } from "@/context/upload-progress-context";
-import { PlanEnum } from "@/ee/stripe/constants";
+import { PlanEnum } from "@/cx/plan";
 import { DefaultPermissionStrategy } from "@prisma/client";
 import { parsePageId } from "notion-utils";
 import { toast } from "sonner";
@@ -875,7 +875,7 @@ export function AddDocumentModal({
                           <>
                             Upload larger files and more{" "}
                             <Link
-                              href="https://www.papermark.com/help/article/document-types"
+                              href="#supported-types"
                               target="_blank"
                               className="underline underline-offset-4 transition-all hover:text-muted-foreground/80 hover:dark:text-muted-foreground/80"
                             >

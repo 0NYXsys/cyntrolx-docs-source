@@ -25,7 +25,7 @@ export const GroupNavigation = ({
       <Link
         href={`/datarooms/${dataroomId}/groups/${viewerGroupId}`}
         className={cn(
-          "flex items-center gap-x-2 rounded-md p-2 text-primary hover:bg-muted",
+          "flex items-center gap-x-2 rounded-md p-2 text-foreground hover:bg-muted",
           {
             "bg-muted font-medium":
               router.pathname === `/datarooms/[id]/groups/[groupId]`,
@@ -38,7 +38,7 @@ export const GroupNavigation = ({
       <Link
         href={`/datarooms/${dataroomId}/groups/${viewerGroupId}/members`}
         className={cn(
-          "flex items-center gap-x-2 rounded-md p-2 text-primary hover:bg-muted",
+          "flex items-center gap-x-2 rounded-md p-2 text-foreground hover:bg-muted",
           {
             "bg-muted font-medium": router.pathname.includes("members"),
           },
@@ -50,7 +50,7 @@ export const GroupNavigation = ({
       <Link
         href={`/datarooms/${dataroomId}/groups/${viewerGroupId}/permissions`}
         className={cn(
-          "flex items-center gap-x-2 rounded-md p-2 text-primary hover:bg-muted",
+          "flex items-center gap-x-2 rounded-md p-2 text-foreground hover:bg-muted",
           {
             "bg-muted font-medium": router.pathname.includes("permissions"),
           },
@@ -62,7 +62,7 @@ export const GroupNavigation = ({
       <Link
         href={`/datarooms/${dataroomId}/groups/${viewerGroupId}/links`}
         className={cn(
-          "flex items-center gap-x-2 rounded-md p-2 text-primary hover:bg-muted",
+          "flex items-center gap-x-2 rounded-md p-2 text-foreground hover:bg-muted",
           {
             "bg-muted font-medium": router.pathname.includes("links"),
           },
@@ -74,7 +74,7 @@ export const GroupNavigation = ({
       <Link
         href={`/datarooms/${dataroomId}/groups/${viewerGroupId}/group-analytics`}
         className={cn(
-          "flex items-center gap-x-2 rounded-md p-2 text-primary hover:bg-muted",
+          "flex items-center gap-x-2 rounded-md p-2 text-foreground hover:bg-muted",
           {
             "bg-muted font-medium": router.pathname.includes("group-analytics"),
           },

@@ -3,7 +3,6 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 
-import { teamPlanIsDataroomPlusTier } from "@/lib/billing/team-plan-custom-messaging";
 import { getFeatureFlags } from "@/lib/featureFlags";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
@@ -80,17 +79,7 @@ export default async function handler(
       return res.status(404).json({ message: "Dataroom not found" });
     }
 
-    // Check if user has access: feature flag enabled OR datarooms-plus plan
-    const featureFlags = await getFeatureFlags({ teamId });
-    const hasDataroomsPlusPlan = teamPlanIsDataroomPlusTier(
-      dataroom.team.plan,
-    );
-
-    if (!featureFlags.dataroomIndex && !hasDataroomsPlusPlan) {
-      return res.status(403).json({
-        message: "This feature requires a Data Rooms Plus plan",
-      });
-    }
+    // CyntrolX Docs: index numbering is available to every team.
 
     // Calculate/update or clear hierarchical indexes
     const result = shouldClear

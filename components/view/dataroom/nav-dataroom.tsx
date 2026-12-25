@@ -2,18 +2,12 @@ import Link from "next/link";
 
 import React, { useEffect, useMemo, useState } from "react";
 
-import { useViewerChatSafe } from "@/ee/features/ai/components/viewer-chat-provider";
-import { resolveBrandLogo } from "@/ee/features/branding/lib/brand-logo";
-import { classifyDataroomBanner } from "@/ee/features/branding/lib/dataroom-banner";
 import {
   type DataroomViewerHeaderStyle,
   asDataroomViewerHeaderStyle,
-} from "@/ee/features/branding/lib/dataroom-viewer-layout";
-import { useLogoTone } from "@/ee/features/branding/lib/use-logo-tone";
-import { useConversationSidebarSafe } from "@/ee/features/conversations/components/viewer/conversation-sidebar-provider";
-import { RequestListSheet } from "@/ee/features/request-lists/components/viewer/request-list-sheet";
-import { VIEWER_TOGGLE_REQUEST_LIST_EVENT } from "@/ee/features/request-lists/lib/events";
-import { useViewerRequestList } from "@/ee/features/request-lists/lib/swr/use-viewer-request-list";
+  classifyDataroomBanner,
+  resolveBrandLogo,
+} from "@/cx/branding";
 import { DataroomBrand } from "@prisma/client";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -22,7 +16,7 @@ import { formatDateLocalized } from "@/lib/i18n/format";
 import { DEFAULT_LOCALE, asSupportedLocale } from "@/lib/i18n/locales";
 import { cn } from "@/lib/utils";
 
-import { ConversationSidebar } from "../conversations/sidebar";
+import { ProductMark, ProductWordmark } from "../../shared/product-wordmark";
 import { createViewerSurfaceTheme } from "../viewer/viewer-surface-theme";
 import { DataroomBannerMedia } from "./dataroom-banner-media";
 import {
@@ -32,7 +26,7 @@ import {
 } from "./dataroom-trailing-actions";
 import { ViewerDownloadProgressModal } from "./viewer-download-progress-modal";
 
-const DEFAULT_BANNER_IMAGE = "/_static/papermark-banner.png";
+const DEFAULT_BANNER_IMAGE = "/_static/cyntrolx-docs-banner.svg";
 
 /** Matches dataroom viewer main column padding so headers align with the
  *  document area below (see dataroom-viewer.tsx main content padding). */
@@ -53,11 +47,7 @@ function NotionLogoChip({
   usesSurfaceBackground: boolean;
   surfacePanelBorderColor: string;
 }) {
-  const { tone, imgProps } = useLogoTone(src);
-  // Default to "dark" (i.e. white chip) so the chip is white before analysis
-  // completes — most logos are designed for white backgrounds, so this avoids
-  // a black flash on first load.
-  const isLightLogo = tone === "light";
+  const isLightLogo = false;
   return (
     <div
       className={cn(
@@ -72,17 +62,12 @@ function NotionLogoChip({
           : undefined
       }
     >
-      {/* The display <img> doubles as the source for `useLogoTone`'s canvas
-          analysis — `crossOrigin` keeps the canvas read untainted and lets
-          the hook reuse this single decode instead of fetching a second
-          Image() over the wire. */}
       <img
         className="h-full w-full object-contain"
         src={src}
         alt=""
         crossOrigin="anonymous"
         referrerPolicy="no-referrer"
-        {...imgProps}
       />
     </div>
   );
@@ -136,8 +121,6 @@ export default function DataroomNav({
   // Lock the formatter to the active i18next language so dates re-render when
   // the visitor uses the language switcher without forcing a full page reload.
   const activeLocale = asSupportedLocale(i18n.language) ?? DEFAULT_LOCALE;
-  const [showConversations, setShowConversations] = useState<boolean>(false);
-  const [showRequestList, setShowRequestList] = useState<boolean>(false);
   const [showDownloadModal, setShowDownloadModal] = useState<boolean>(false);
   const [downloadModalJobId, setDownloadModalJobId] = useState<string | null>(
     null,
@@ -147,27 +130,7 @@ export default function DataroomNav({
     null,
   );
 
-  // Detect whether this dataroom exposes a request list to the current viewer.
-  // Session-verified GET; only runs for real (non-preview) verified visitors.
-  // SWR dedupes with the toolbar button's detection so there's one request.
-  const { enabled: requestListEnabled } = useViewerRequestList({
-    linkId,
-    dataroomId,
-    viewerId,
-    isPreview,
-  });
-
-  // The AI chat and Q&A sidebar each shift the body content by padding it. The
-  // banner lives in the nav (above the body), so shift it in lockstep here so
-  // the whole page below the top bar moves together while the top bar stays put.
-  const conversationSidebar = useConversationSidebarSafe();
-  const chat = useViewerChatSafe();
-  const panelOpen =
-    !!conversationSidebar?.isOpen || !!(chat?.isOpen && chat?.isEnabled);
-  const bannerShiftClass = cn(
-    "transition-[padding] duration-300 ease-in-out",
-    panelOpen && "pr-[400px]",
-  );
+  const bannerShiftClass = "";
 
   // Derive downloads page URL from current path so it works for both
   // /view/<linkId>/downloads and /<slug>/downloads (custom domains)
@@ -201,39 +164,6 @@ export default function DataroomNav({
       );
   }, []);
 
-  // Notion preset has no navbar, so its trailing buttons live in the body
-  // toolbar (next to the search). The body toolbar dispatches this event when
-  // the user clicks the conversations button; we honor it here so the
-  // sidebar state stays owned by the nav and we don't need to lift it.
-  useEffect(() => {
-    const handler = () => setShowConversations((prev) => !prev);
-    window.addEventListener(
-      VIEWER_TOGGLE_CONVERSATIONS_EVENT as any,
-      handler as EventListener,
-    );
-    return () =>
-      window.removeEventListener(
-        VIEWER_TOGGLE_CONVERSATIONS_EVENT as any,
-        handler as EventListener,
-      );
-  }, []);
-
-  // The Request List trigger button lives in the viewer body toolbar (next to
-  // Add document / Search / Introduction). It dispatches this event so the
-  // sheet state stays owned by the nav without prop-drilling the handler.
-  useEffect(() => {
-    const handler = () => setShowRequestList((prev) => !prev);
-    window.addEventListener(
-      VIEWER_TOGGLE_REQUEST_LIST_EVENT as any,
-      handler as EventListener,
-    );
-    return () =>
-      window.removeEventListener(
-        VIEWER_TOGGLE_REQUEST_LIST_EVENT as any,
-        handler as EventListener,
-      );
-  }, []);
-
   const openDownloadModal = () => {
     if (isPreview) {
       toast.error(
@@ -260,31 +190,6 @@ export default function DataroomNav({
     setShowDownloadModal(true);
   };
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Toggle conversations with 'c' key
-      if (
-        e.key === "c" &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        conversationsEnabled &&
-        !showConversations // if conversations are already open, don't toggle them
-      ) {
-        e.preventDefault();
-        setShowConversations((prev) => !prev);
-      }
-
-      if (e.key === "Escape" && showConversations) {
-        e.preventDefault();
-        setShowConversations(false);
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [conversationsEnabled, showConversations]);
-
   const hasBanner = brand?.banner !== "no-banner";
   const viewerHeaderStyle: DataroomViewerHeaderStyle =
     asDataroomViewerHeaderStyle(
@@ -307,7 +212,7 @@ export default function DataroomNav({
   // image. Modern keeps the original `bannerSrc` to actually play the video.
   const bannerKind = classifyDataroomBanner(bannerSrc).kind;
   const fullBleedBannerSrc =
-    bannerKind === "video" || bannerKind === "youtube"
+    bannerKind === "video"
       ? DEFAULT_BANNER_IMAGE
       : bannerSrc;
   const resolvedBrandLogo = resolveBrandLogo(brand);
@@ -325,20 +230,16 @@ export default function DataroomNav({
             alt="Logo"
           />
         );
-      case "papermark":
+      case "default":
         return (
-          <Link
-            href={`https://www.papermark.com?utm_campaign=navbar&utm_medium=navbar&utm_source=papermark-${linkId}`}
-            target="_blank"
-            className={cn(
-              "text-2xl font-bold tracking-tighter",
+          <ProductWordmark
+            className={
               forLightBackground
                 ? "text-neutral-900 dark:text-white"
-                : "text-white",
-            )}
-          >
-            Papermark
-          </Link>
+                : "text-white"
+            }
+            color={forLightBackground ? undefined : "#ffffff"}
+          />
         );
       case "none":
         return null;
@@ -383,12 +284,12 @@ export default function DataroomNav({
             }
           : null
       }
-      conversationsEnabled={conversationsEnabled}
+      conversationsEnabled={false}
       allowDownload={allowDownload}
       allowBulkDownload={allowBulkDownload}
       viewerEmail={viewerEmail}
       isPreview={isPreview}
-      onToggleConversations={() => setShowConversations(!showConversations)}
+      onToggleConversations={() => undefined}
       onOpenDownload={openDownloadModal}
     />
   );
@@ -441,8 +342,8 @@ export default function DataroomNav({
     switch (resolvedBrandLogo.kind) {
       case "custom":
         return resolvedBrandLogo.src;
-      case "papermark":
-        return "/_static/papermark-p.svg";
+      case "default":
+        return "/_static/cyntrolx-mark.svg";
       case "none":
         return null;
       default: {
@@ -694,28 +595,6 @@ export default function DataroomNav({
           folderName={downloadFolderName}
         />
       )}
-      {conversationsEnabled ? (
-        <ConversationSidebar
-          dataroomId={dataroomId}
-          dataroomName={dataroom?.name}
-          viewId={viewId || ""}
-          viewerId={viewerId}
-          linkId={linkId!}
-          isEnabled={true}
-          isOpen={showConversations}
-          onOpenChange={setShowConversations}
-        />
-      ) : null}
-      {requestListEnabled && dataroomId && linkId ? (
-        <RequestListSheet
-          linkId={linkId}
-          dataroomId={dataroomId}
-          viewId={viewId || ""}
-          viewerId={viewerId}
-          isOpen={showRequestList}
-          onOpenChange={setShowRequestList}
-        />
-      ) : null}
     </nav>
   );
 }

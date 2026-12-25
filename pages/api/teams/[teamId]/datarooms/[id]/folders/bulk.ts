@@ -1,5 +1,6 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
+import { boundedArray } from "@/cx/bounded-array";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { Prisma } from "@prisma/client";
 import { getServerSession } from "next-auth/next";
@@ -23,35 +24,34 @@ const BulkSchema = z.object({
    * Empty string / undefined means dataroom root. Leading slash optional.
    */
   rootPath: z.string().max(2000).optional(),
-  folders: z
-    .array(
-      z.object({
-        tempId: z.string().min(1).max(64),
-        name: z.string().min(1).max(255),
-        parentTempId: z.string().min(1).max(64).optional().nullable(),
-        /**
-         * Absolute path of an existing folder (e.g. created by a prior bulk
-         * chunk) — used by the client when splitting very large trees across
-         * multiple requests. Ignored if `parentTempId` is set.
-         */
-        parentPath: z.string().min(1).max(2000).optional().nullable(),
-        /**
-         * Position among the folder's siblings within this request, counting
-         * from 0. Folders landing directly under `rootPath` get shifted past
-         * the items already there, so an import never reorders what the user
-         * already arranged. Omitted/null leaves orderIndex null.
-         */
-        orderIndex: z
-          .number()
-          .int()
-          .min(0)
-          .max(MAX_BULK_FOLDERS_PER_REQUEST)
-          .optional()
-          .nullable(),
-      }),
-    )
-    .min(1)
-    .max(MAX_BULK_FOLDERS_PER_REQUEST),
+  folders: boundedArray(
+    z.object({
+      tempId: z.string().min(1).max(64),
+      name: z.string().min(1).max(255),
+      parentTempId: z.string().min(1).max(64).optional().nullable(),
+      /**
+       * Absolute path of an existing folder (e.g. created by a prior bulk
+       * chunk) — used by the client when splitting very large trees across
+       * multiple requests. Ignored if `parentTempId` is set.
+       */
+      parentPath: z.string().min(1).max(2000).optional().nullable(),
+      /**
+       * Position among the folder's siblings within this request, counting
+       * from 0. Folders landing directly under `rootPath` get shifted past
+       * the items already there, so an import never reorders what the user
+       * already arranged. Omitted/null leaves orderIndex null.
+       */
+      orderIndex: z
+        .number()
+        .int()
+        .min(0)
+        .max(MAX_BULK_FOLDERS_PER_REQUEST)
+        .optional()
+        .nullable(),
+    }),
+    MAX_BULK_FOLDERS_PER_REQUEST,
+    { min: 1 },
+  ),
 });
 
 function normaliseRootPath(input: string | undefined): string {

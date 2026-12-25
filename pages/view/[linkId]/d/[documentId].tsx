@@ -84,7 +84,7 @@ function DataroomDocumentViewPageInner({
   useEffect(() => {
     // Retrieve token from cookie on component mount
     const cookieToken = Cookies.get(`pm_drs_flag_${router.query.linkId}`);
-    const storedEmail = window.localStorage.getItem("papermark.email");
+    const storedEmail = window.localStorage.getItem("cxdocs.email");
     if (cookieToken) {
       setStoredToken(cookieToken);
       if (storedEmail) {
@@ -132,7 +132,7 @@ function DataroomDocumentViewPageInner({
           enableBranding={meta.enableCustomMetatag ?? false}
           title={
             meta.metaTitle ??
-            `${link?.dataroomDocument?.document?.name} | Powered by Papermark`
+            `${link?.dataroomDocument?.document?.name} | CyntrolX Docs`
           }
           description={meta.metaDescription ?? null}
           imageUrl={meta.metaImage ?? null}
@@ -173,7 +173,7 @@ function DataroomDocumentViewPageInner({
         enableBranding={meta.enableCustomMetatag ?? false}
         title={
           meta.metaTitle ??
-          `${link?.dataroomDocument?.document?.name} | Powered by Papermark`
+          `${link?.dataroomDocument?.document?.name} | CyntrolX Docs`
         }
         description={meta.metaDescription ?? null}
         imageUrl={meta.metaImage ?? null}
@@ -324,7 +324,7 @@ export async function getStaticProps(context: GetStaticPropsContext) {
           metaDescription: publicMeta.metaDescription,
           metaImage: publicMeta.metaImage,
           metaFavicon: publicMeta.metaFavicon,
-          metaUrl: `https://www.papermark.com/view/${linkId}`,
+          metaUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/view/${linkId}`,
         },
         showPoweredByBanner: false,
         showAccountCreationSlide: false,

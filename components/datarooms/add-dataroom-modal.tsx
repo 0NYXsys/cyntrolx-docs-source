@@ -3,7 +3,7 @@ import { useRouter } from "next/router";
 import { useState } from "react";
 
 import { useTeam } from "@/context/team-context";
-import { PlanEnum } from "@/ee/stripe/constants";
+import { PlanEnum } from "@/cx/plan";
 import {
   Brain,
   BriefcaseIcon,
@@ -110,7 +110,7 @@ export function AddDataroomModal({
         "sales-dataroom",
       ],
       {
-        errorMap: () => ({ message: "Please select a dataroom type." }),
+        error: "Please select a dataroom type.",
       },
     ),
   });
@@ -284,7 +284,7 @@ export function AddDataroomModal({
     });
 
     if (!validation.success) {
-      return toast.error(validation.error.errors[0].message);
+      return toast.error(validation.error.issues[0].message);
     }
 
     setLoading(true);

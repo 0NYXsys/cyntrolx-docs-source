@@ -1,24 +1,16 @@
+// Rewritten for CyntrolX Docs (2026-11-14) on the shared e-mail layout.
 import React from "react";
 
-import {
-  Body,
-  Button,
-  Container,
-  Head,
-  Hr,
-  Html,
-  Preview,
-  Section,
-  Tailwind,
-  Text,
-} from "react-email";
+import { Link } from "react-email";
+
+import { EmailButton, EmailLayout, EmailText, emailColors } from "./shared/layout";
 
 export default function DataroomNotification({
-  dataroomName = "Example Data Room",
-  documentName = "Example Document",
-  senderEmail,
-  url = "https://app.papermark.com/datarooms/123",
-  unsubscribeUrl = "https://app.papermark.com/datarooms/123/unsubscribe",
+  dataroomName = "Series B data room",
+  documentName = "assessment-summary.pdf",
+  senderEmail = "ana.keller@northwind.example",
+  url = "http://localhost:3000/view/cm3k9x2v40001",
+  unsubscribeUrl = "http://localhost:3000/unsubscribe",
 }: {
   dataroomName: string;
   documentName: string | undefined;
@@ -27,69 +19,22 @@ export default function DataroomNotification({
   unsubscribeUrl: string;
 }) {
   return (
-    <Html>
-      <Head />
-      <Preview>Dataroom update available</Preview>
-      <Tailwind>
-        <Body className="mx-auto my-auto bg-white font-sans">
-          <Container className="mx-auto my-10 w-[465px] p-5">
-            <Text className="mb-8 mt-4 text-center text-2xl font-normal">
-              <span className="font-bold tracking-tighter">Papermark</span>
-            </Text>
-            <Text className="mb-8 mt-4 text-center text-xl">
-              {`New document available for ${dataroomName}`}
-            </Text>
-            <Text className="text-sm leading-6 text-black">
-              A new document{" "}
-              <span className="font-semibold">{documentName}</span> has been
-              added to <span className="font-semibold">{dataroomName}</span>{" "}
-              dataroom on Papermark.
-            </Text>
-            <Section className="my-8 text-center">
-              <Button
-                className="rounded bg-black text-center text-xs font-semibold text-white no-underline"
-                href={`${url}`}
-                style={{ padding: "12px 20px" }}
-              >
-                View the dataroom
-              </Button>
-            </Section>
-            <Text className="text-sm text-black">
-              or copy and paste this URL into your browser: <br />
-              {`${url}`}
-            </Text>
-            <Text className="text-sm text-gray-400">Papermark</Text>
-
-            <Hr />
-            <Section className="text-gray-400">
-              <Text className="text-xs">
-                © {new Date().getFullYear()} Papermark, Inc. All rights
-                reserved.
-              </Text>
-              <Text className="text-xs">
-                You received this email{" "}
-                {senderEmail ? (
-                  <>
-                    from{" "}
-                    <span className="font-semibold">{senderEmail}</span>{" "}
-                  </>
-                ) : null}
-                because you viewed the dataroom{" "}
-                <span className="font-semibold">{dataroomName}</span> on
-                Papermark. If you have any feedback or questions about this
-                email, simply reply to it.{" "}
-                <a
-                  href={unsubscribeUrl}
-                  className="text-gray-400 underline underline-offset-2"
-                >
-                  Manage your notification preferences
-                </a>
-                .
-              </Text>
-            </Section>
-          </Container>
-        </Body>
-      </Tailwind>
-    </Html>
+    <EmailLayout
+      preview={`New document in ${dataroomName}`}
+      eyebrow="Data room update"
+      title={`New document in ${dataroomName}`}
+      footer={
+        <>
+          You receive this e-mail because you have access to this data room.{" "}
+          <Link href={unsubscribeUrl} style={{ color: emailColors.link }}>Stop these e-mails</Link>.
+        </>
+      }
+    >
+      <EmailText>
+        {senderEmail ?? "The data room owner"} added{" "}
+        <strong>{documentName ?? "a document"}</strong>.
+      </EmailText>
+      <EmailButton href={url}>Open the data room</EmailButton>
+    </EmailLayout>
   );
 }

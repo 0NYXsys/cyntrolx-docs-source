@@ -14,7 +14,7 @@ import {
 import {
   getVideoEventsByDocument,
   getViewCompletionStats,
-} from "@/lib/tinybird/pipes";
+} from "@/lib/tinybird";
 import { CustomUser } from "@/lib/types";
 import {
   countablePlaybackEvents,

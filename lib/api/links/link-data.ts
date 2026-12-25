@@ -1,15 +1,9 @@
+// Modified for CyntrolX Docs (2026-11-14): custom branding and workflow links
+// were removed; viewers get the product presentation and link meta tags.
 import {
-  resolveBaseBrand,
-  teamBrandOgSelect,
-  teamBrandViewerSelect,
-  teamBrandWorkflowSelect,
-} from "@/ee/features/branding/lib/resolve-base-brand";
-import {
-  inheritsTeamBrand,
-  resolveDisplayedDataroomBrand,
-} from "@/ee/features/branding/lib/resolve-dataroom-displayed-brand";
-import { resolvePublicLinkMeta } from "@/ee/features/branding/lib/resolve-public-link-meta";
-import type { ResolvedPublicLinkMeta } from "@/ee/features/branding/lib/resolve-public-link-meta";
+  type PublicLinkMeta as ResolvedPublicLinkMeta,
+  publicLinkMeta,
+} from "@/cx/branding";
 import {
   Brand,
   DataroomBrand,
@@ -329,45 +323,7 @@ export async function fetchDataroomLinkData({
     linkData.dataroom.documents,
   );
 
-  const dataroomBrand = await prisma.dataroomBrand.findFirst({
-    where: { dataroomId: linkData.dataroom.id },
-    select: {
-      logo: true,
-      hideLogo: true,
-      banner: true,
-      brandColor: true,
-      accentColor: true,
-      accentButtonColor: true,
-      applyAccentColorToDataroomView: true,
-      welcomeMessage: true,
-      cardLayout: true,
-      showFolderTree: true,
-      viewerLayoutPreset: true,
-      viewerHeaderStyle: true,
-      hideFolderIconsInMain: true,
-      ctaLabel: true,
-      ctaUrl: true,
-      defaultLanguage: true,
-    },
-  });
-
-  const inheritTeamBrand = inheritsTeamBrand({
-    linkBrandId: linkData.brandId,
-    dataroomBrandId: linkData.dataroom.brandId,
-    hasDataroomBrand: Boolean(dataroomBrand),
-  });
-  const teamBrand = await resolveBaseBrand({
-    teamId: linkData.dataroom.teamId,
-    linkBrandId: linkData.brandId,
-    dataroomBrandId: linkData.dataroom.brandId,
-    select: teamBrandViewerSelect,
-  });
-
-  const brand = resolveDisplayedDataroomBrand({
-    dataroomBrand,
-    teamBrand,
-    inheritTeamBrand,
-  });
+  const brand: Partial<DataroomBrand> | null = null;
 
   // Extract access controls from either ViewerGroup or PermissionGroup
   const accessControls =
@@ -494,45 +450,7 @@ export async function fetchDataroomDocumentLinkData({
     throw new Error("Dataroom not found");
   }
 
-  const dataroomBrand = await prisma.dataroomBrand.findFirst({
-    where: { dataroomId: linkData.dataroom.id },
-    select: {
-      logo: true,
-      hideLogo: true,
-      banner: true,
-      brandColor: true,
-      accentColor: true,
-      accentButtonColor: true,
-      applyAccentColorToDataroomView: true,
-      welcomeMessage: true,
-      cardLayout: true,
-      showFolderTree: true,
-      viewerLayoutPreset: true,
-      viewerHeaderStyle: true,
-      hideFolderIconsInMain: true,
-      ctaLabel: true,
-      ctaUrl: true,
-      defaultLanguage: true,
-    },
-  });
-
-  const inheritTeamBrand = inheritsTeamBrand({
-    linkBrandId: linkData.brandId,
-    dataroomBrandId: linkData.dataroom.brandId,
-    hasDataroomBrand: Boolean(dataroomBrand),
-  });
-  const teamBrand = await resolveBaseBrand({
-    teamId: linkData.dataroom.teamId,
-    linkBrandId: linkData.brandId,
-    dataroomBrandId: linkData.dataroom.brandId,
-    select: teamBrandViewerSelect,
-  });
-
-  const brand = resolveDisplayedDataroomBrand({
-    dataroomBrand,
-    teamBrand,
-    inheritTeamBrand,
-  });
+  const brand: Partial<DataroomBrand> | null = null;
 
   return { linkData, brand };
 }
@@ -580,11 +498,7 @@ export async function fetchDocumentLinkData({
     throw new Error("Document not found");
   }
 
-  const brand = await resolveBaseBrand({
-    teamId: linkData.document.teamId,
-    linkBrandId: linkData.brandId,
-    select: teamBrandViewerSelect,
-  });
+  const brand: Partial<Brand> | null = null;
 
   return { linkData, brand };
 }
@@ -606,11 +520,6 @@ async function applyPrivacyPolicyUrlVisibility<
   }: { teamId?: string | null; isCustomDomain?: boolean },
 ): Promise<T> {
   if (!brand || !brand.privacyPolicyUrl) return brand;
-
-  if (isCustomDomain && teamId) {
-    const featureFlags = await getFeatureFlags({ teamId });
-    if (featureFlags.customPrivacyUrl) return brand;
-  }
 
   return { ...brand, privacyPolicyUrl: null };
 }
@@ -635,47 +544,9 @@ async function processLinkData(
     return { status: "free" };
   }
 
-  // Handle WORKFLOW_LINK
+  // Workflow links are an upstream enterprise feature and are not served.
   if (linkType === "WORKFLOW_LINK") {
-    let brand: Partial<Brand> | null = null;
-    if (link.teamId) {
-      const teamBrand = await resolveBaseBrand({
-        teamId: link.teamId,
-        linkBrandId: link.brandId,
-        select: teamBrandWorkflowSelect,
-      });
-      brand = await applyPrivacyPolicyUrlVisibility(teamBrand, {
-        teamId: link.teamId,
-        isCustomDomain,
-      });
-    }
-
-    // For workflow links, return the link with minimal processing
-    // Remove team object (contains plan, globalBlockList) but keep teamId for feature flags
-    const sanitizedLink = {
-      ...link,
-      team: undefined,
-      deletedAt: undefined,
-    };
-
-    // Serialize to convert Date objects to strings (required for Next.js getStaticProps)
-    const serializedLink = JSON.parse(JSON.stringify(sanitizedLink));
-    const serializedBrand = brand ? JSON.parse(JSON.stringify(brand)) : null;
-
-    return {
-      status: "ok",
-      linkType,
-      brand: serializedBrand,
-      linkId: link.id,
-      link: serializedLink,
-      publicMeta: {
-        enableCustomMetatag: false,
-        metaTitle: null,
-        metaDescription: null,
-        metaImage: null,
-        metaFavicon: "/favicon.ico",
-      },
-    };
+    return { status: "not_found" };
   }
 
   let brand: Partial<Brand> | Partial<DataroomBrand> | null = null;
@@ -810,70 +681,22 @@ async function processLinkData(
     dataroomDocument: linkData?.dataroom?.documents?.[0] || undefined,
   };
 
-  let publicMeta: ResolvedPublicLinkMeta = {
-    enableCustomMetatag: false,
-    metaTitle: null,
-    metaDescription: null,
-    metaImage: null,
-    metaFavicon: "/favicon.ico",
-  };
-
-  if (
-    link.teamId &&
-    (linkType === "DOCUMENT_LINK" || linkType === "DATAROOM_LINK")
-  ) {
-    const [teamBrandLp, dataroomBrandLp] = await Promise.all([
-      resolveBaseBrand({
-        teamId: link.teamId,
-        linkBrandId: link.brandId,
-        dataroomBrandId: link.dataroom?.brandId,
-        select: teamBrandOgSelect,
-      }),
-      linkType === "DATAROOM_LINK" && link.dataroomId
-        ? prisma.dataroomBrand.findFirst({
-            where: { dataroomId: link.dataroomId },
-            select: {
-              customLinkPreviewEnabled: true,
-              linkPreviewTitle: true,
-              linkPreviewDescription: true,
-              linkPreviewImage: true,
-              linkPreviewFavicon: true,
-            },
-          })
-        : Promise.resolve(null),
-    ]);
-
-    let defaultTitle = "Shared link | Powered by Papermark";
-    if (linkType === "DOCUMENT_LINK" && linkData?.document?.name) {
-      defaultTitle = `${linkData.document.name} | Powered by Papermark`;
-    } else if (linkType === "DATAROOM_LINK") {
-      const docName =
-        linkData?.dataroom?.documents?.[0]?.document?.name ?? null;
-      if (docName) {
-        defaultTitle = `${docName} | Powered by Papermark`;
-      } else if (linkData?.dataroom?.name) {
-        defaultTitle = `${linkData.dataroom.name} | Powered by Papermark`;
-      }
-    }
-
-    const inheritTeamBrand = inheritsTeamBrand({
-      linkBrandId: link.brandId,
-      dataroomBrandId: link.dataroom?.brandId,
-      hasDataroomBrand: Boolean(dataroomBrandLp),
-    });
-    publicMeta = resolvePublicLinkMeta({
-      link: {
-        enableCustomMetatag: !!link.enableCustomMetatag,
-        metaTitle: link.metaTitle,
-        metaDescription: link.metaDescription,
-        metaImage: link.metaImage,
-        metaFavicon: link.metaFavicon,
-      },
-      teamBrand: inheritTeamBrand ? teamBrandLp : null,
-      dataroomBrand: inheritTeamBrand ? null : dataroomBrandLp,
-      defaultTitle,
-    });
-  }
+  const itemName =
+    linkType === "DOCUMENT_LINK"
+      ? (linkData?.document?.name ?? null)
+      : (linkData?.dataroom?.documents?.[0]?.document?.name ??
+        linkData?.dataroom?.name ??
+        null);
+  const publicMeta: ResolvedPublicLinkMeta = publicLinkMeta({
+    link: {
+      enableCustomMetatag: !!link.enableCustomMetatag,
+      metaTitle: link.metaTitle,
+      metaDescription: link.metaDescription,
+      metaImage: link.metaImage,
+      metaFavicon: link.metaFavicon,
+    },
+    itemName,
+  });
 
   const [dataroomIndexEnabledForViewer, visibleBrand] = await Promise.all([
     linkType === "DATAROOM_LINK" && link.teamId

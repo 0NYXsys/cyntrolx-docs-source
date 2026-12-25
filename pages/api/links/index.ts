@@ -1,9 +1,8 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
-import { resolveOwnedBrandId } from "@/ee/features/branding/lib/resolve-base-brand";
+import { isTeamPausedById } from "@/cx/plan";
 import { LinkAudienceType, Tag } from "@prisma/client";
-import { waitUntil } from "@vercel/functions";
+import { waitUntil } from "@/cx/background";
 import { getServerSession } from "next-auth/next";
 
 import {
@@ -19,14 +18,8 @@ import {
   decryptEncrpytedPassword,
   generateEncrpytedPassword,
 } from "@/lib/utils";
-import { sendLinkCreatedWebhook } from "@/lib/webhook/triggers/link-created";
 
 import { authOptions } from "../auth/[...nextauth]";
-
-export const config = {
-  // in order to enable `waitUntil` function
-  supportsResponseStreaming: true,
-};
 
 export interface DomainObject {
   id: string;
@@ -185,8 +178,8 @@ export default async function handler(
 
       let { domain, slug, ...linkData } = linkDomainData;
 
-      // set domain and slug to null if the domain is papermark.com
-      if (domain && domain === "papermark.com") {
+      // CyntrolX Docs: links always use the install's own address.
+      if (domain) {
         domain = null;
         slug = null;
       }
@@ -326,7 +319,7 @@ export default async function handler(
         }
       }
 
-      const resolvedBrandId = await resolveOwnedBrandId(teamId, linkData.brandId);
+      const resolvedBrandId = null; // CyntrolX Docs: per-link brands are not supported
 
       // Fetch the link and its related document from the database
       const updatedLink = await prisma.$transaction(async (tx) => {
@@ -478,16 +471,6 @@ export default async function handler(
         return res.status(404).json({ error: "Link not found" });
       }
 
-      waitUntil(
-        sendLinkCreatedWebhook({
-          teamId,
-          data: {
-            link_id: linkWithView.id,
-            document_id: linkWithView.documentId,
-            dataroom_id: linkWithView.dataroomId,
-          },
-        }),
-      );
 
       // Revalidate the view page to pre-generate it
       await fetch(

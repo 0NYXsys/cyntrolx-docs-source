@@ -8,6 +8,13 @@ import {
   IndexFileFormat,
 } from "../types/index-file";
 
+/** Link plus data room contents the index is built from. (Referenced by the
+ * index routes but missing upstream; CyntrolX Docs, 2026-11-14.) */
+export type DataroomIndexSource = {
+  id: string;
+  dataroom: Omit<LinkWithDataroom["dataroom"], "teamId"> & { teamId?: string };
+};
+
 interface GenerateIndexOptions {
   format?: IndexFileFormat;
   baseUrl?: string;
@@ -47,7 +54,7 @@ const formatBytes = (bytes: number): number => {
 };
 
 export async function generateDataroomIndex(
-  link: LinkWithDataroom,
+  link: DataroomIndexSource,
   options: GenerateIndexOptions = {},
 ): Promise<{ data: Buffer; filename: string; mimeType: string }> {
   const { format = "excel", baseUrl, showHierarchicalIndex = false } = options;

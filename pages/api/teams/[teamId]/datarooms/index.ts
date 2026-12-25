@@ -1,8 +1,7 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
-import { resolveDefaultBrandId } from "@/ee/features/branding/lib/resolve-base-brand";
-import { getLimits } from "@/ee/limits/server";
+import { isTeamPausedById } from "@/cx/plan";
+import { getLimits } from "@/cx/limits";
 import { Prisma } from "@prisma/client";
 
 import { withTeamApi } from "@/lib/api/auth/with-session-team";
@@ -237,7 +236,7 @@ const postHandler = withTeamApi(
           },
         }),
         getLimits({ teamId, userId }),
-        resolveDefaultBrandId(teamId),
+        Promise.resolve(null as string | null),
       ]);
 
       if (

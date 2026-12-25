@@ -1,7 +1,6 @@
 import { useState } from "react";
 
-import ConfidentialViewSection from "@/ee/features/permissions/components/confidential-view/confidential-view-section";
-import { PlanEnum } from "@/ee/stripe/constants";
+import { PlanEnum } from "@/cx/plan";
 import { LinkAudienceType, LinkType } from "@prisma/client";
 import { LinkPreset } from "@prisma/client";
 import { ChevronDown } from "lucide-react";
@@ -25,7 +24,6 @@ import ExpirationSection from "@/components/links/link-sheet/expiration-section"
 import FeedbackSection from "@/components/links/link-sheet/feedback-section";
 import OGSection from "@/components/links/link-sheet/og-section";
 import PasswordSection from "@/components/links/link-sheet/password-section";
-import { ProBannerSection } from "@/components/links/link-sheet/pro-banner-section";
 import {
   Collapsible,
   CollapsibleContent,
@@ -34,14 +32,10 @@ import {
 import { Separator } from "@/components/ui/separator";
 
 import AgreementSection from "./agreement-section";
-import AIAgentsSection from "./ai-agents-section";
-import { BrandSection } from "./brand-section";
-import ConversationSection from "./conversation-section";
 import CustomFieldsSection from "./custom-fields-section";
 import IndexFileSection from "./index-file-section";
 import QuestionSection from "./question-section";
 import ScreenshotProtectionSection from "./screenshot-protection-section";
-import UploadSection from "./upload-section";
 import WatermarkSection from "./watermark-section";
 import { WelcomeMessageSection } from "./welcome-message-section";
 
@@ -131,12 +125,8 @@ export const LinkOptions = ({
   } = usePlan();
   const { limits } = useLimits();
   const { isFeatureEnabled } = useFeatureFlags();
-  const isAIFeatureEnabled = isFeatureEnabled("ai");
-  // The "Advanced controls" section only renders content for data room links
-  // (upload, file indexing, conversations) or when the AI agents feature is
-  // enabled for the team. For document links without AI, it would be empty.
-  const showAdvancedControls =
-    linkType === LinkType.DATAROOM_LINK || isAIFeatureEnabled;
+  // CyntrolX Docs: the advanced section only holds the data room index option.
+  const showAdvancedControls = linkType === LinkType.DATAROOM_LINK;
   // Data room links always use the consolidated layout; document links opt in
   // via the `dataroomStyle` prop (e.g. the create/edit link modal).
   const useDataroomStyleLayout =
@@ -184,11 +174,6 @@ export const LinkOptions = ({
           isDatarooms ||
           isDataroomsPlus
         }
-        handleUpgradeStateChange={handleUpgradeStateChange}
-      />
-      <ConfidentialViewSection
-        {...{ data, setData }}
-        isAllowed={isTrial || isBusiness || isDatarooms || isDataroomsPlus}
         handleUpgradeStateChange={handleUpgradeStateChange}
       />
       <WatermarkSection
@@ -318,18 +303,12 @@ export const LinkOptions = ({
         </CollapsibleSection>
       )}
 
-      {/* Custom Branding Section */}
+      {/* Presentation: welcome message, visitor fields and link preview */}
       <CollapsibleSection
-        title="Custom branding"
+        title="Presentation"
         defaultOpen={defaultExpandSections}
       >
         <div>
-          <BrandSection
-            data={data}
-            setData={setData}
-            linkType={linkType}
-            dataroomId={linkType === "DATAROOM_LINK" ? targetId : undefined}
-          />
           <CustomFieldsSection
             {...{ data, setData }}
             isAllowed={
@@ -361,18 +340,6 @@ export const LinkOptions = ({
             editLink={editLink ?? false}
             presets={currentPreset}
           />
-          <ProBannerSection
-            {...{ data, setData }}
-            isAllowed={
-              isTrial ||
-              isPro ||
-              isBusiness ||
-              isDatarooms ||
-              isDataroomsPlus ||
-              isStarter
-            }
-            handleUpgradeStateChange={handleUpgradeStateChange}
-          />
         </div>
       </CollapsibleSection>
 
@@ -383,30 +350,10 @@ export const LinkOptions = ({
           defaultOpen={defaultExpandSections}
         >
           <div>
-            {/* AI Agents - Available for both document and dataroom links */}
-            <AIAgentsSection
-              {...{ data, setData }}
-              isAllowed={
-                isTrial || isBusiness || isDatarooms || isDataroomsPlus
-              }
-              handleUpgradeStateChange={handleUpgradeStateChange}
-            />
 
             {/* Dataroom-specific options */}
             {linkType === LinkType.DATAROOM_LINK ? (
               <>
-                {targetId ? (
-                  <UploadSection
-                    {...{ data, setData }}
-                    isAllowed={
-                      isTrial ||
-                      isDataroomsPlus ||
-                      (isDatarooms && limits?.dataroomUpload === true)
-                    }
-                    handleUpgradeStateChange={handleUpgradeStateChange}
-                    targetId={targetId}
-                  />
-                ) : null}
 
                 <IndexFileSection
                   {...{ data, setData }}
@@ -414,16 +361,6 @@ export const LinkOptions = ({
                   handleUpgradeStateChange={handleUpgradeStateChange}
                 />
 
-                <ConversationSection
-                  {...{ data, setData }}
-                  isAllowed={
-                    isTrial ||
-                    isDataroomsPlus ||
-                    ((isBusiness || isDatarooms) &&
-                      !!limits?.conversationsInDataroom)
-                  }
-                  handleUpgradeStateChange={handleUpgradeStateChange}
-                />
               </>
             ) : null}
           </div>

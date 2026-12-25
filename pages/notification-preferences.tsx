@@ -14,7 +14,8 @@ import {
 } from "lucide-react";
 import { motion } from "motion/react";
 
-import PapermarkLogo from "@/public/_static/papermark-logo.svg";
+import { ProductWordmark } from "@/components/shared/product-wordmark";
+import { SourceLink } from "@/components/shared/source-link";
 
 import { Button } from "@/components/ui/button";
 
@@ -168,22 +169,11 @@ export default function NotificationPreferencesPage({
   return (
     <>
       <Head>
-        <title>Notification Preferences | Papermark</title>
+        <title>Notification preferences | CyntrolX Docs</title>
       </Head>
-      <div className="flex min-h-screen flex-col bg-gray-50">
+      <div className="flex min-h-screen flex-col bg-background">
         <header className="px-6 py-5">
-          <a
-            href="https://www.papermark.com"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              src={PapermarkLogo}
-              width={119}
-              height={32}
-              alt="Papermark"
-            />
-          </a>
+          <ProductWordmark />
         </header>
 
         <div className="flex flex-1 items-start justify-center px-4 pt-[calc(10vh)]">
@@ -319,15 +309,7 @@ export default function NotificationPreferencesPage({
             </div>
 
             <p className="mt-4 text-center text-xs text-muted-foreground/60">
-              Powered by{" "}
-              <a
-                href="https://www.papermark.com"
-                className="underline underline-offset-2 transition-colors hover:text-muted-foreground"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Papermark
-              </a>
+              CyntrolX Docs · <SourceLink />
             </p>
           </motion.div>
         </div>

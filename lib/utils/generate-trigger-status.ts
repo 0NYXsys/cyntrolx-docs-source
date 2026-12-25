@@ -1,4 +1,4 @@
-import { metadata } from "@trigger.dev/sdk";
+import { metadata } from "@/cx/jobs";
 
 import {
   parseStatus,

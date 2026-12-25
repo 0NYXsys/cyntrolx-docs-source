@@ -1,12 +1,11 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { tasks } from "@trigger.dev/sdk";
+import { tasks } from "@/cx/jobs";
 
 import { getServerSession } from "next-auth/next";
 
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
-import type { convertFilesToPdfTask } from "@/ee/features/conversions/lib/trigger/convert-files";
 import { convertPdfToImageRoute } from "@/lib/trigger/pdf-to-image-route";
 import { CustomUser } from "@/lib/types";
 import { getExtension, log, serializeFileSize } from "@/lib/utils";
@@ -40,12 +39,12 @@ export default async function handle(
 
     if (!validationResult.success) {
       log({
-        message: `Agreement document validation failed for teamId: ${teamId}. Errors: ${JSON.stringify(validationResult.error.errors)}`,
+        message: `Agreement document validation failed for teamId: ${teamId}. Errors: ${JSON.stringify(validationResult.error.issues)}`,
         type: "error",
       });
       return res.status(400).json({
         error: "Invalid agreement document data",
-        details: validationResult.error.errors,
+        details: validationResult.error.issues,
       });
     }
 
@@ -134,27 +133,6 @@ export default async function handle(
 
       const isDownloadOnlyByExtension =
         /\.(log|err|prj|jgw|tif|tiff|ecw|bak)$/i.test(name);
-
-      if (type === "docs" && !isDownloadOnlyByExtension) {
-        await tasks.trigger<typeof convertFilesToPdfTask>(
-          "convert-files-to-pdf",
-          {
-            documentId: document.id,
-            documentVersionId: document.versions[0].id,
-            teamId,
-          },
-          {
-            idempotencyKey: `${teamId}-${document.versions[0].id}-docs`,
-            tags: [
-              `team_${teamId}`,
-              `document_${document.id}`,
-              `version:${document.versions[0].id}`,
-            ],
-            queue: conversionQueueName(team.plan),
-            concurrencyKey: teamId,
-          },
-        );
-      }
 
       if (type === "pdf") {
         await convertPdfToImageRoute.trigger(

@@ -44,11 +44,7 @@ export const searchParamsSchema = z.object({
 
 export const tagColorSchema = z
   .enum(tagColors, {
-    errorMap: () => {
-      return {
-        message: `Invalid color. Must be one of: ${tagColors.join(", ")}`,
-      };
-    },
+    error: `Invalid color. Must be one of: ${tagColors.join(", ")}`,
   })
   .describe("The color of the tag");
 

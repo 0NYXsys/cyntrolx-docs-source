@@ -2,8 +2,8 @@ import { useRouter } from "next/router";
 
 import { useState } from "react";
 
-import { useLimits } from "@/ee/limits/swr-handler";
-import { PlanEnum } from "@/ee/stripe/constants";
+import { useLimits } from "@/cx/limits/use-limits";
+import { PlanEnum } from "@/cx/plan";
 import { toast } from "sonner";
 import { mutate } from "swr";
 

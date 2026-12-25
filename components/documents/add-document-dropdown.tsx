@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 
-import { PlanEnum } from "@/ee/stripe/constants";
+import { PlanEnum } from "@/cx/plan";
 import {
   ChevronDownIcon,
   FileUpIcon,

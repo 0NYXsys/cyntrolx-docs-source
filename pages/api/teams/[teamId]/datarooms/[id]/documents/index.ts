@@ -1,13 +1,8 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import {
-  SUPPORTED_AI_CONTENT_TYPES,
-  addFileToVectorStoreTask,
-  processDocumentForAITask,
-} from "@/ee/features/ai/lib/trigger";
-import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
-import { runs } from "@trigger.dev/sdk";
-import { waitUntil } from "@vercel/functions";
+import { isTeamPausedById } from "@/cx/plan";
+import { runs } from "@/cx/jobs";
+import { waitUntil } from "@/cx/background";
 
 import { withTeamApi } from "@/lib/api/auth/with-session-team";
 import { assertDocumentAccess } from "@/lib/api/rbac/entitlements";
@@ -19,11 +14,6 @@ import prisma from "@/lib/prisma";
 import { sendDataroomChangeNotificationTask } from "@/lib/trigger/dataroom-change-notification";
 import { log, serializeFileSize } from "@/lib/utils";
 import { sortItemsByIndexAndName } from "@/lib/utils/sort-items-by-index-name";
-
-export const config = {
-  // in order to enable `waitUntil` function
-  supportsResponseStreaming: true,
-};
 
 // GET /api/teams/:teamId/datarooms/:id/documents
 const getHandler = withTeamApi(
@@ -205,80 +195,6 @@ const postHandler = withTeamApi(
         schedule: waitUntil,
       });
 
-      // Auto-index document if dataroom has AI agents enabled
-      if (
-        dataroomDocument.dataroom.agentsEnabled &&
-        dataroomDocument.dataroom.vectorStoreId
-      ) {
-        const primaryVersion = dataroomDocument.document.versions[0];
-        const contentType = primaryVersion?.contentType || "";
-
-        // Check if AI feature is enabled for the team
-        const features = await getFeatureFlags({ teamId });
-
-        if (
-          features.ai &&
-          primaryVersion &&
-          SUPPORTED_AI_CONTENT_TYPES.includes(contentType)
-        ) {
-          const filePath =
-            primaryVersion.originalFile && contentType !== "application/pdf"
-              ? primaryVersion.originalFile
-              : primaryVersion.file;
-
-          const fileMetadata = {
-            teamId: dataroomDocument.dataroom.teamId,
-            documentId: dataroomDocument.document.id,
-            documentName: dataroomDocument.document.name,
-            versionId: primaryVersion.id,
-            dataroomId: dataroomDocument.dataroomId,
-            dataroomDocumentId: dataroomDocument.id,
-            dataroomFolderId: dataroomDocument.folderId || "root",
-          };
-
-          try {
-            // If document already has fileId, just add to vector store
-            if (primaryVersion.fileId) {
-              waitUntil(
-                addFileToVectorStoreTask.trigger({
-                  fileId: primaryVersion.fileId,
-                  vectorStoreId: dataroomDocument.dataroom.vectorStoreId,
-                  metadata: fileMetadata,
-                }),
-              );
-            } else {
-              // Trigger full processing
-              waitUntil(
-                processDocumentForAITask.trigger(
-                  {
-                    documentId: dataroomDocument.document.id,
-                    documentVersionId: primaryVersion.id,
-                    teamId: dataroomDocument.dataroom.teamId,
-                    vectorStoreId: dataroomDocument.dataroom.vectorStoreId,
-                    documentName: dataroomDocument.document.name,
-                    filePath,
-                    storageType: primaryVersion.storageType,
-                    contentType,
-                    metadata: fileMetadata,
-                  },
-                  {
-                    idempotencyKey: `ai-index-dataroom-${dataroomId}-${primaryVersion.id}`,
-                    tags: [
-                      `team_${teamId}`,
-                      `dataroom_${dataroomId}`,
-                      `document_${dataroomDocument.document.id}`,
-                      `version_${primaryVersion.id}`,
-                    ],
-                  },
-                ),
-              );
-            }
-          } catch (error) {
-            console.error("Error triggering AI indexing for document:", error);
-            // Don't fail the document add, just log the error
-          }
-        }
-      }
 
       // Check if the team has the dataroom change notification enabled
       if (dataroomDocument.dataroom.enableChangeNotifications) {

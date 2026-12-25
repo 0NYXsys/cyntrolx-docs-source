@@ -1,25 +1,13 @@
+// Rewritten for CyntrolX Docs (2026-11-14) on the shared e-mail layout.
 import React from "react";
 
-import {
-  Body,
-  Button,
-  Container,
-  Head,
-  Hr,
-  Html,
-  Preview,
-  Section,
-  Tailwind,
-  Text,
-} from "react-email";
-
-import { Footer } from "./shared/footer";
+import { EmailButton, EmailLayout, EmailText } from "./shared/layout";
 
 export default function TeamInvitation({
-  senderName,
-  senderEmail,
-  teamName,
-  url = "https://app.papermark.com",
+  senderName = "Ana Keller",
+  senderEmail = "ana.keller@northwind.example",
+  teamName = "Northwind Security",
+  url = "http://localhost:3000",
 }: {
   senderName: string;
   senderEmail: string;
@@ -27,44 +15,17 @@ export default function TeamInvitation({
   url: string;
 }) {
   return (
-    <Html>
-      <Head />
-      <Preview>Join the team on Papermark</Preview>
-      <Tailwind>
-        <Body className="mx-auto my-auto bg-white font-sans">
-          <Container className="mx-auto my-10 w-[465px] p-5">
-            <Text className="mx-0 mb-8 mt-4 p-0 text-center text-2xl font-normal">
-              <span className="font-bold tracking-tighter">Papermark</span>
-            </Text>
-            <Text className="mx-0 mb-8 mt-4 p-0 text-center text-xl">
-              {`Join ${teamName} on Papermark`}
-            </Text>
-            <Text className="text-sm leading-6 text-black">Hey!</Text>
-            <Text className="text-sm leading-6 text-black">
-              <span className="font-semibold">{senderName}</span> ({senderEmail}
-              ) has invited you to the{" "}
-              <span className="font-semibold">{teamName}</span> team on{" "}
-              <span className="font-semibold">Papermark</span>.
-            </Text>
-            <Section className="my-8 text-center">
-              <Button
-                className="rounded bg-black text-center text-xs font-semibold text-white no-underline"
-                href={url}
-                style={{ padding: "12px 20px" }}
-              >
-                Join the team
-              </Button>
-            </Section>
-            <Text className="text-sm leading-6 text-black">
-              or copy and paste this URL into your browser:
-            </Text>
-            <Text className="max-w-sm flex-wrap break-words font-medium text-purple-600 no-underline">
-              {url.replace(/^https?:\/\//, "")}
-            </Text>
-            <Footer />
-          </Container>
-        </Body>
-      </Tailwind>
-    </Html>
+    <EmailLayout
+      preview={`${senderName} invited you to ${teamName} on CyntrolX Docs`}
+      eyebrow="Invitation"
+      title={`Join ${teamName} on CyntrolX Docs`}
+      footer="The invitation expires in 24 hours. If you did not expect it, ignore this e-mail."
+    >
+      <EmailText>
+        {senderName} ({senderEmail}) invited you to the {teamName} workspace.
+        Sign in with your organisation account to accept.
+      </EmailText>
+      <EmailButton href={url}>Accept invitation</EmailButton>
+    </EmailLayout>
   );
 }

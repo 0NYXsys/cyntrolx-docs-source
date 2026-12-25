@@ -1,103 +1,69 @@
-import { NextFetchEvent, NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+
+import { contentSecurityPolicy } from "@/cx/csp";
 
 import AppMiddleware from "@/lib/middleware/app";
-import DomainMiddleware from "@/lib/middleware/domain";
 
 import { BLOCKED_PATHNAMES } from "./lib/constants";
-import IncomingWebhookMiddleware, {
-  isWebhookPath,
-} from "./lib/middleware/incoming-webhooks";
-import PostHogMiddleware from "./lib/middleware/posthog";
 
-function isAnalyticsPath(path: string) {
-  // Create a regular expression
-  // ^ - asserts position at start of the line
-  // /ingest/ - matches the literal string "/ingest/"
-  // .* - matches any character (except for line terminators) 0 or more times
-  const pattern = /^\/ingest\/.*/;
-
-  return pattern.test(path);
-}
-
-function isCustomDomain(host: string) {
-  return (
-    (process.env.NODE_ENV === "development" &&
-      (host?.includes(".local") || host?.includes("papermark.dev"))) ||
-    (process.env.NODE_ENV !== "development" &&
-      !(
-        host?.includes("localhost") ||
-        host?.includes("papermark.io") ||
-        host?.includes("papermark.com") ||
-        host?.endsWith(".vercel.app")
-      ))
-  );
-}
+// Modified for CyntrolX Docs (2026-11-14): single-host deployment. Custom
+// domains, the hosted API/MCP hosts and analytics proxying were removed.
 
 export const config = {
   matcher: [
     /*
-     * Match all paths except for:
-     * 1. /api/ routes
-     * 2. /_next/ (Next.js internals)
-     * 3. /_static (inside /public)
-     * 4. /_vercel (Vercel internals)
-     * 5. /favicon.ico, /sitemap.xml, /robots.txt (static files)
-     * 6. /mcp and /mcp/ (remote MCP endpoint — does its own Bearer-token
-     *    auth and returns 401; must not be bounced to /login. End-anchored
-     *    so it matches only that exact path, not /mcp-oauth/*.)
+     * Match all paths except /api/, Next.js internals, static assets
+     * (public/cyntrolx/ holds the sign-in screens' artwork) and well-known
+     * files.
      */
-    "/((?!api/|oauth/|mcp/?$|\\.well-known/|_next/|_static|vendor|_icons|_vercel|favicon.ico|sitemap.xml|robots.txt).*)",
+    "/((?!api/|_next/|_static|vendor|_icons|fonts/|cyntrolx/|favicon.ico|favicon.svg|sitemap.xml|robots.txt).*)",
   ],
 };
 
-export default async function middleware(req: NextRequest, ev: NextFetchEvent) {
+const PUBLIC_PREFIXES = [
+  "/view/",
+  "/verify",
+  "/unsubscribe",
+  "/notification-preferences",
+];
+
+// Request headers a client never needs to send. Next.js 14 takes a script
+// nonce from the request's Content-Security-Policy header when it renders an
+// App Router page and writes it into the HTML; behind a shared cache that is
+// stored XSS (CVE-2026-44581, fixed only in 15.5.16/16.2.5). Dropping them
+// before rendering is the workaround the advisory gives.
+const CSP_REQUEST_HEADERS = [
+  "content-security-policy",
+  "content-security-policy-report-only",
+];
+
+function dropCspRequestHeaders(req: NextRequest, res: NextResponse) {
+  const passesThrough = res.headers.get("x-middleware-next") === "1";
+  if (!passesThrough || !CSP_REQUEST_HEADERS.some((h) => req.headers.has(h))) {
+    return res;
+  }
+  const headers = new Headers(req.headers);
+  for (const name of CSP_REQUEST_HEADERS) headers.delete(name);
+  return NextResponse.next({ request: { headers }, headers: res.headers });
+}
+
+export default async function middleware(req: NextRequest) {
+  const res = dropCspRequestHeaders(req, await route(req));
   const path = req.nextUrl.pathname;
-  const host = req.headers.get("host");
+  res.headers.set(
+    "Content-Security-Policy",
+    contentSecurityPolicy({ embed: /^\/view\/[^/]+\/embed\/?$/.test(path) }),
+  );
+  return res;
+}
 
-  // api.papermark.com is restricted to the v1 surface. Filesystem pages
-  // (/dashboard, /settings, /login, …) would otherwise render here too,
-  // because Next.js routes pages on every host bound to the project.
-  // The Host header carries the port for non-default ports (e.g.
-  // `localhost:3000` in dev), so strip it before comparing to the env var
-  // — which is set to a bare hostname.
-  const apiHost = process.env.NEXT_PUBLIC_API_BASE_HOST?.toLowerCase().trim();
-  const requestHostname = host?.split(":")[0]?.toLowerCase().trim();
-  if (apiHost && requestHostname === apiHost) {
-    if (path === "/v1" || path.startsWith("/v1/") || path === "/openapi.json") {
-      return NextResponse.next();
-    }
-    if (path === "/") {
-      return NextResponse.redirect("https://www.papermark.com/docs/api", 302);
-    }
-    return new NextResponse(null, { status: 404 });
-  }
+async function route(req: NextRequest): Promise<NextResponse> {
+  const path = req.nextUrl.pathname;
 
-  if (isAnalyticsPath(path)) {
-    return PostHogMiddleware(req);
-  }
-
-  // Handle incoming webhooks
-  if (isWebhookPath(host)) {
-    return IncomingWebhookMiddleware(req);
-  }
-
-  // For custom domains, we need to handle them differently
-  if (isCustomDomain(host || "")) {
-    return DomainMiddleware(req);
-  }
-
-  // Handle standard papermark.com paths
-  if (
-    !path.startsWith("/view/") &&
-    !path.startsWith("/verify") &&
-    !path.startsWith("/unsubscribe") &&
-    !path.startsWith("/notification-preferences") &&
-    !path.startsWith("/auth/email")
-  ) {
+  if (!PUBLIC_PREFIXES.some((prefix) => path.startsWith(prefix))) {
     return AppMiddleware(req);
   }
 
-  // Check for blocked pathnames in view routes
   if (
     path.startsWith("/view/") &&
     (BLOCKED_PATHNAMES.some((blockedPath) => path.includes(blockedPath)) ||

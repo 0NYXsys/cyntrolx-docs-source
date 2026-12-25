@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import React from "react";
 
-import { ConfidentialViewOverlay } from "@/ee/features/permissions/components/confidential-view/confidential-view-overlay";
 import "@/public/vendor/handsontable/handsontable.full.min.css";
 import { Brand, DataroomBrand } from "@prisma/client";
 
@@ -63,9 +62,11 @@ export default function ExcelViewer({
   });
 
   useEffect(() => {
+    // Modified for CyntrolX Docs (2026-11-14): Handsontable 6.2.2 (MIT) is
+    // served from this origin (public/vendor/handsontable) instead of a CDN,
+    // which the Content-Security-Policy does not allow.
     const script = document.createElement("script");
-    script.src =
-      "https://cdnjs.cloudflare.com/ajax/libs/handsontable/6.2.2/handsontable.full.min.js";
+    script.src = "/vendor/handsontable/handsontable.full.min.js";
     script.async = true;
     script.onload = () => {
       setHandsontableLoaded(true);
@@ -316,7 +317,6 @@ export default function ExcelViewer({
           ))}
         </div>
         {screenshotProtectionEnabled ? <ScreenProtector /> : null}
-        {confidentialViewEnabled ? <ConfidentialViewOverlay /> : null}
         <AwayPoster
           isVisible={isInactive}
           inactivityThreshold={

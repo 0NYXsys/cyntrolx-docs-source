@@ -1,0 +1,88 @@
+// CyntrolX Docs - first-party view analytics, stored in Postgres.
+// Append-only event tables written by the viewer and read by the dashboard.
+
+model PageViewEvent {
+  id            String  @id
+  linkId        String
+  documentId    String
+  viewId        String
+  dataroomId    String?
+  versionNumber Int     @default(1)
+  time          BigInt // Unix ms when the page was viewed
+  duration      Int // ms spent on the page in this event
+  pageNumber    String
+  country       String  @default("Unknown")
+  city          String  @default("Unknown")
+  region        String  @default("Unknown")
+  browser       String  @default("Unknown")
+  os            String  @default("Unknown")
+  device        String  @default("Desktop")
+  referer       String  @default("(direct)")
+  bot           Boolean @default(false)
+
+  @@index([documentId, time])
+  @@index([viewId])
+  @@index([linkId, documentId])
+  @@index([dataroomId, time])
+  @@map("cx_page_view_events")
+}
+
+model LinkViewEvent {
+  id         String   @id
+  timestamp  DateTime @default(now())
+  viewId     String
+  linkId     String
+  documentId String?
+  dataroomId String?
+  continent  String   @default("Unknown")
+  country    String   @default("Unknown")
+  region     String   @default("Unknown")
+  city       String   @default("Unknown")
+  browser    String   @default("Unknown")
+  os         String   @default("Unknown")
+  device     String   @default("Desktop")
+  referer    String   @default("(direct)")
+  bot        Boolean  @default(false)
+
+  @@index([viewId])
+  @@index([documentId, timestamp])
+  @@index([linkId, timestamp])
+  @@map("cx_link_view_events")
+}
+
+model LinkClickEvent {
+  id            String   @id
+  timestamp     DateTime @default(now())
+  sessionId     String
+  linkId        String
+  documentId    String
+  viewId        String
+  dataroomId    String?
+  pageNumber    String
+  versionNumber Int      @default(1)
+  href          String
+
+  @@index([documentId, viewId])
+  @@map("cx_link_click_events")
+}
+
+model VideoViewEvent {
+  id            String   @id
+  timestamp     DateTime @default(now())
+  linkId        String
+  documentId    String
+  viewId        String
+  dataroomId    String?
+  versionNumber Int      @default(1)
+  eventType     String
+  startTime     Float
+  endTime       Float    @default(0)
+  playbackRate  Float    @default(1)
+  volume        Float    @default(1)
+  isMuted       Int      @default(0)
+  isFocused     Int      @default(1)
+  isFullscreen  Int      @default(0)
+
+  @@index([documentId, viewId])
+  @@map("cx_video_view_events")
+}

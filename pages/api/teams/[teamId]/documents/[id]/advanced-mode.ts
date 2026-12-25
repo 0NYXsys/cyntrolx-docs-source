@@ -1,3 +1,4 @@
+import { ADVANCED_EXCEL_MODE_UNAVAILABLE } from "@/cx/settings";
 import { NextApiRequest, NextApiResponse } from "next";
 
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
@@ -21,6 +22,9 @@ export default async function handle(
 
     const { teamId, id: docId } = req.query as { teamId: string; id: string };
     const { enabled } = req.body as { enabled: boolean };
+    if (enabled) {
+      return res.status(400).json({ message: ADVANCED_EXCEL_MODE_UNAVAILABLE });
+    }
 
     const userId = (session.user as CustomUser).id;
 

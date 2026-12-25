@@ -1,15 +1,11 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import {
-  PREMIUM_TEAM_LIMIT,
-  getPremiumTeamEligibility,
-} from "@/ee/limits/can-create-premium-team";
-import { canCreateUnlimitedTeam } from "@/ee/limits/can-create-unlimited-team";
-import {
-  DATAROOMS_PREMIUM_PLAN_LIMITS,
-  DATAROOMS_UNLIMITED_PLAN_LIMITS,
-} from "@/ee/limits/constants";
+// Modified for CyntrolX Docs (2026-11-14): teams normally come from the OIDC
+// tenant claim. Creating extra teams by hand is an operator opt-in
+// (ALLOW_TEAM_CREATION=true) and there are no plan tiers.
 import { getServerSession } from "next-auth";
+
+import { SELF_HOSTED_PLAN } from "@/cx/plan";
 
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
@@ -65,6 +61,7 @@ export default async function handle(
         const defaultTeam = await prisma.team.create({
           data: {
             name: defaultTeamName,
+            plan: SELF_HOSTED_PLAN,
             users: {
               create: {
                 userId: user.id,
@@ -104,42 +101,20 @@ export default async function handle(
     const user = session.user as CustomUser;
 
     try {
-      const grantUnlimited = await canCreateUnlimitedTeam(user.id);
-
-      // Datarooms-premium admins can provision their own teams (same
-      // principle as datarooms-unlimited), but are capped at
-      // PREMIUM_TEAM_LIMIT teams. Unlimited takes precedence.
-      const premiumEligibility = grantUnlimited
-        ? null
-        : await getPremiumTeamEligibility(user.id);
-
-      if (
-        premiumEligibility?.isPremiumAdmin &&
-        !premiumEligibility.canCreate
-      ) {
+      if (process.env.ALLOW_TEAM_CREATION !== "true") {
         return res
           .status(403)
-          .json(
-            `You have reached the limit of ${PREMIUM_TEAM_LIMIT} teams for your plan.`,
-          );
+          .json("Teams are managed by your identity provider.");
       }
-
-      const grantPremium = premiumEligibility?.canCreate ?? false;
+      const name = typeof team === "string" ? team.trim().slice(0, 80) : "";
+      if (!name) {
+        return res.status(400).json("Team name is required.");
+      }
 
       const newTeam = await prisma.team.create({
         data: {
-          name: team,
-          ...(grantUnlimited
-            ? {
-                plan: "datarooms-unlimited",
-                limits: structuredClone(DATAROOMS_UNLIMITED_PLAN_LIMITS),
-              }
-            : grantPremium
-              ? {
-                  plan: "datarooms-premium",
-                  limits: structuredClone(DATAROOMS_PREMIUM_PLAN_LIMITS),
-                }
-              : {}),
+          name,
+          plan: SELF_HOSTED_PLAN,
           users: {
             create: {
               userId: user.id,

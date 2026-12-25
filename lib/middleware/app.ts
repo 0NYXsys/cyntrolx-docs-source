@@ -50,7 +50,6 @@ function normalizeNextPath(nextPath: string | null, requestUrl: string): string 
 export default async function AppMiddleware(req: NextRequest) {
   const url = req.nextUrl;
   const path = url.pathname;
-  const isInvited = url.searchParams.has("invitation");
   const token = (await getToken({
     req,
     secret: process.env.NEXTAUTH_SECRET,
@@ -70,9 +69,7 @@ export default async function AppMiddleware(req: NextRequest) {
       // action link identifies the link and visitor email). Preserve the full
       // search string for those so it survives the login round-trip.
       const preserveSearch =
-        path === "/auth/confirm-email-change" ||
-        path === "/welcome" ||
-        path.startsWith("/access/");
+        path.startsWith("/access/") || path.startsWith("/verify/");
       const nextPath = preserveSearch ? `${path}${url.search}` : path;
 
       loginUrl.searchParams.set("next", nextPath);
@@ -99,17 +96,6 @@ export default async function AppMiddleware(req: NextRequest) {
     }
 
     return NextResponse.next();
-  }
-
-  // AUTHENTICATED if the user was created in the last 10 seconds, redirect to "/welcome"
-  if (
-    token?.email &&
-    token?.user?.createdAt &&
-    new Date(token?.user?.createdAt).getTime() > Date.now() - 10000 &&
-    path !== "/welcome" &&
-    !isInvited
-  ) {
-    return NextResponse.redirect(new URL("/welcome", req.url));
   }
 
   // AUTHENTICATED if the path is /login, redirect to the next path

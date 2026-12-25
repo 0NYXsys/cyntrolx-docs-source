@@ -3,9 +3,7 @@ import { useRouter } from "next/router";
 
 import React, { useEffect, useState } from "react";
 
-import { useViewerChatSafe } from "@/ee/features/ai/components/viewer-chat-provider";
-import { resolveBrandLogo } from "@/ee/features/branding/lib/brand-logo";
-import { useConversationSidebarSafe } from "@/ee/features/conversations/components/viewer/conversation-sidebar-provider";
+import { resolveBrandLogo } from "@/cx/branding";
 import { Brand, DataroomBrand } from "@prisma/client";
 import {
   ArrowUpRight,
@@ -41,7 +39,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
-import PapermarkSparkle from "../shared/icons/papermark-sparkle";
+import { ProductWordmark } from "../shared/product-wordmark";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -52,7 +50,6 @@ import {
 } from "../ui/breadcrumb";
 import { Button } from "../ui/button";
 import { AnnotationToggle } from "./annotations/annotation-toggle";
-import { ConversationSidebar } from "./conversations/sidebar";
 import ReportForm from "./report-form";
 
 export type TNavData = {
@@ -105,17 +102,6 @@ export default function Nav({
   const asPath = router.asPath;
   const { previewToken, preview } = router.query;
 
-  // Get chat context to adjust navbar when chat is open
-  const chatContext = useViewerChatSafe();
-  const isChatOpen = chatContext?.isOpen && chatContext?.isEnabled;
-
-  // Read the Q&A sidebar's open state from the same context that drives the
-  // content padding (ConversationSidebarLayout). Using this instead of the
-  // local `showConversations` keeps the navbar's counter-margin in lockstep
-  // with the padding — both flip in one commit — so the navbar doesn't jump
-  // while the panel opens/closes.
-  const conversationSidebar = useConversationSidebarSafe();
-  const isConversationSidebarOpen = !!conversationSidebar?.isOpen;
 
   const {
     linkId,
@@ -139,8 +125,7 @@ export default function Nav({
   } = navData;
 
   const { t } = useTranslation("viewer");
-  const [showConversations, setShowConversations] = useState(false);
-  const brandColor = brand?.brandColor || "black";
+  const brandColor = brand?.brandColor || "#08070d";
   const navColorPalette = createAdaptiveSurfacePalette(brandColor);
   const resolvedBrandLogo = resolveBrandLogo(brand);
   const renderBrandLogo = () => {
@@ -153,17 +138,8 @@ export default function Nav({
             alt="Logo"
           />
         );
-      case "papermark":
-        return (
-          <Link
-            href={`https://www.papermark.com?utm_campaign=navbar&utm_medium=navbar&utm_source=papermark-${linkId}`}
-            target="_blank"
-            className="text-2xl font-bold tracking-tighter"
-            style={{ color: navColorPalette.textColor }}
-          >
-            Papermark
-          </Link>
-        );
+      case "default":
+        return <ProductWordmark color={navColorPalette.textColor} />;
       case "none":
         return null;
       default: {
@@ -237,44 +213,12 @@ export default function Nav({
     });
   };
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Toggle conversations with 'c' key
-      if (
-        e.key === "c" &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        isDataroom &&
-        conversationsEnabled &&
-        !showConversations // if conversations are already open, don't toggle them
-      ) {
-        e.preventDefault();
-        setShowConversations((prev) => !prev);
-      }
-
-      if (e.key === "Escape" && showConversations) {
-        e.preventDefault();
-        setShowConversations(false);
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isDataroom, conversationsEnabled, showConversations]);
-
   return (
     <nav
       data-viewer-top-bar
       className="transition-[margin] duration-300 ease-in-out"
       style={{
         backgroundColor: brandColor,
-        // The chat / Q&A panel shifts the content by padding the parent
-        // (transition-all duration-300). We cancel that padding with a
-        // matching-easing negative margin so the navbar stays full-width and
-        // visually static instead of jumping while the transition runs.
-        marginRight:
-          isChatOpen || isConversationSidebarOpen ? "-400px" : undefined,
       }}
     >
       <div
@@ -369,15 +313,6 @@ export default function Nav({
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
-            )}
-            {/* Conversation toggle button for dataroom documents */}
-            {isDataroom && conversationsEnabled && (
-              <Button
-                onClick={() => setShowConversations(!showConversations)}
-                className="bg-gray-900 text-white hover:bg-gray-900/80"
-              >
-                {t("nav.viewQA", "View Q&A")}
-              </Button>
             )}
             {/* Annotations toggle button */}
             {onToggleAnnotations && annotationsFeatureEnabled && (
@@ -565,21 +500,6 @@ export default function Nav({
           </div>
         </div>
       </div>
-      {isDataroom && conversationsEnabled ? (
-        <ConversationSidebar
-          dataroomId={dataroomId}
-          documentId={documentId}
-          documentName={documentName}
-          dataroomName={dataroomName}
-          pageNumber={pageNumber}
-          viewId={viewId || ""}
-          viewerId={viewerId}
-          linkId={linkId!}
-          isEnabled={true}
-          isOpen={showConversations}
-          onOpenChange={setShowConversations}
-        />
-      ) : null}
     </nav>
   );
 }

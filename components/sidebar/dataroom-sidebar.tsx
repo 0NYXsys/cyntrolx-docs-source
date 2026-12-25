@@ -5,7 +5,6 @@ import { useRouter } from "next/router";
 
 import { useEffect, useRef, useState } from "react";
 
-import { useRequestListFeatureEnabled } from "@/ee/features/request-lists/lib/use-request-list-feature";
 import {
   BarChart3Icon,
   BellIcon,
@@ -125,7 +124,8 @@ export function DataroomSidebarContent() {
   const { dataroom } = useDataroom();
   const { state, isMobile } = useSidebar();
   const { isDataroomMember } = useSelfMembership();
-  const isRequestListFeatureEnabled = useRequestListFeatureEnabled();
+  // CyntrolX Docs: request lists are an upstream enterprise feature.
+  const isRequestListFeatureEnabled = false;
   const dataroomId = dataroom?.id ?? (router.query.id as string);
   const [isLinkSheetOpen, setIsLinkSheetOpen] = useState(false);
 
@@ -145,11 +145,6 @@ export function DataroomSidebarContent() {
       title: "Notifications",
       href: `/datarooms/${dataroomId}/settings/notifications`,
       icon: BellIcon,
-    },
-    {
-      title: "Downloads",
-      href: `/datarooms/${dataroomId}/settings/downloads`,
-      icon: DownloadIcon,
     },
     {
       title: "File Permissions",

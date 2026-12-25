@@ -80,8 +80,7 @@ export default function ViewDurationSummary({
             Thanks for creating an account!
           </h1>
           <p className="max-w-lg text-balance text-white">
-            We sent you an email confirmation with a link to your Papermark
-            account.
+            We sent you an email confirmation.
           </p>
         </motion.div>
       </motion.div>
@@ -190,24 +189,8 @@ export default function ViewDurationSummary({
             </Button>
           </form>
           <p className="mt-4 w-full max-w-md px-4 text-xs text-muted-foreground sm:px-16">
-            By clicking continue, you acknowledge that you have read and agree
-            to Papermark&apos;s{" "}
-            <Link
-              href="https://www.papermark.com/terms"
-              target="_blank"
-              className="underline hover:text-gray-900"
-            >
-              Terms of Service
-            </Link>{" "}
-            and{" "}
-            <Link
-              href="https://www.papermark.com/privacy"
-              target="_blank"
-              className="underline hover:text-gray-900"
-            >
-              Privacy Policy
-            </Link>
-            .
+            By clicking continue, you agree to your organisation&apos;s terms
+            for this service.
           </p>
         </motion.div>
       </motion.div>

@@ -3,7 +3,6 @@ import { useRouter } from "next/router";
 import React, { useEffect, useRef, useState } from "react";
 
 import { PendingUploadsProvider } from "@/context/pending-uploads-context";
-import { useViewerRequestList } from "@/ee/features/request-lists/lib/swr/use-viewer-request-list";
 import { DataroomBrand } from "@prisma/client";
 import Cookies from "js-cookie";
 import { toast } from "sonner";
@@ -134,12 +133,7 @@ export default function DataroomView({
   // Request List uploads land in the same DocumentUpload table as voluntary
   // visitor uploads, so track the viewer's uploads whenever either feature can
   // produce them — even when the link's generic visitor-upload toggle is off.
-  const { enabled: requestListEnabled } = useViewerRequestList({
-    linkId: link.id,
-    dataroomId: dataroom?.id,
-    viewerId: viewData.viewerId,
-    isPreview: viewData.isPreview,
-  });
+  const requestListEnabled = false;
   const trackViewerUploads =
     !!viewData.enableVisitorUpload || requestListEnabled;
 

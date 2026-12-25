@@ -8,7 +8,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <SessionProvider>
-      <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
+      <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
         <main>
           <Toaster closeButton richColors theme="system" />
           <div>{children}</div>

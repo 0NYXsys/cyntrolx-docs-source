@@ -1,7 +1,9 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { generateTriggerPublicAccessToken } from "@/lib/utils/generate-trigger-auth-token";
+import { createProgressToken } from "@/cx/jobs/progress";
 
+// Modified for CyntrolX Docs (2026-11-14): issues a locally signed token for
+// the job-progress endpoint instead of a hosted job service token.
 export default async function handle(
   req: NextApiRequest,
   res: NextApiResponse,
@@ -17,7 +19,7 @@ export default async function handle(
   }
 
   try {
-    const publicAccessToken = await generateTriggerPublicAccessToken(
+    const publicAccessToken = createProgressToken(
       `version:${documentVersionId}`,
     );
     return res.status(200).json({ publicAccessToken });

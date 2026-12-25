@@ -5,10 +5,6 @@ import { z } from "zod";
 
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
-import {
-  buildAgreementSigningExternalId,
-  getSigningAgreementCreateData,
-} from "@/lib/signing/agreements";
 import { CustomUser } from "@/lib/types";
 import { log } from "@/lib/utils";
 import { validateContent } from "@/lib/utils/sanitize-html";
@@ -26,11 +22,12 @@ const createAgreementSchema = z
       .string()
       .max(3000, "Content must be less than 3000 characters")
       .optional(),
-    contentType: z.enum(["LINK", "TEXT", "SIGNING"]).default("SIGNING"),
+    // CyntrolX Docs: click-through agreements only (link or inline text).
+    contentType: z.enum(["LINK", "TEXT"]).default("LINK"),
     requireName: z.boolean().default(false),
   })
   .superRefine((data, ctx) => {
-    if (data.contentType !== "SIGNING" && !data.content?.trim()) {
+    if (!data.content?.trim()) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "Content is required",
@@ -138,37 +135,17 @@ export default async function handle(
 
       const { name, content, contentType, requireName } = parseResult.data;
 
-      const sanitizedContent =
-        contentType === "SIGNING"
-          ? content?.trim()
-          : validateContent(content || "", 3000);
+      const sanitizedContent = validateContent(content || "", 3000);
 
-      const agreement = await prisma.$transaction(async (tx) => {
-        const created = await tx.agreement.create({
-          data: getSigningAgreementCreateData({
-            teamId,
-            name,
-            content: sanitizedContent,
-            contentType,
-            requireName,
-          }),
-        });
-
-        if (contentType === "SIGNING") {
-          return tx.agreement.update({
-            where: {
-              id: created.id,
-            },
-            data: {
-              signingExternalId: buildAgreementSigningExternalId(
-                teamId,
-                created.id,
-              ),
-            },
-          });
-        }
-
-        return created;
+      const agreement = await prisma.agreement.create({
+        data: {
+          teamId,
+          name,
+          content: sanitizedContent,
+          contentType,
+          requireName,
+          signingProvider: "LEGACY",
+        },
       });
 
       return res.status(201).json(agreement);

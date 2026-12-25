@@ -1,6 +1,6 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { isTeamPaused } from "@/ee/features/billing/cancellation/lib/is-team-paused";
+import { isTeamPaused } from "@/cx/plan";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { Prisma, View } from "@prisma/client";
 import { JsonValue } from "@prisma/client/runtime/library";
@@ -12,7 +12,7 @@ import { LIMITS } from "@/lib/constants";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
 import { getViewPageDuration } from "@/lib/tinybird";
-import { getVideoEventsByDocument } from "@/lib/tinybird/pipes";
+import { getVideoEventsByDocument } from "@/lib/tinybird";
 import { CustomUser } from "@/lib/types";
 import { log } from "@/lib/utils";
 import {

@@ -3,7 +3,7 @@ import { useRouter } from "next/router";
 import { useState } from "react";
 
 import { useTeam } from "@/context/team-context";
-import { PlanEnum } from "@/ee/stripe/constants";
+import { PlanEnum } from "@/cx/plan";
 import { LinkPreset } from "@prisma/client";
 import { format } from "date-fns";
 import { CircleHelpIcon, SettingsIcon } from "lucide-react";

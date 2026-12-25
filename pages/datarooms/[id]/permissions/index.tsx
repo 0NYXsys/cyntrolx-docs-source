@@ -4,7 +4,6 @@ import dynamic from "next/dynamic";
 
 import { useEffect, useRef, useState } from "react";
 
-import { InviteViewersModal } from "@/ee/features/dataroom-invitations/components/invite-viewers-modal";
 import {
   CircleHelpIcon,
   FileSpreadsheetIcon,
@@ -87,20 +86,13 @@ export default function DataroomLinksPage() {
                 linkText="Learn more"
                 content="Configure access controls for data room links."
                 key="links"
-                link="https://www.papermark.com/help/category/links"
+                link={undefined}
               >
                 <CircleHelpIcon className="h-4 w-4 shrink-0 text-muted-foreground hover:text-foreground" />
               </BadgeTooltip>
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setIsInviteModalOpen(true)}
-            >
-              <SendIcon className="h-4 w-4" />
-              Invite via email
-            </Button>
             <Button onClick={() => setIsLinkSheetOpen(true)}>
               <PlusIcon className="h-4 w-4" />
               Create link
@@ -166,14 +158,6 @@ export default function DataroomLinksPage() {
         targetId={dataroom.id}
       />
 
-      <InviteViewersModal
-        open={isInviteModalOpen}
-        setOpen={setIsInviteModalOpen}
-        dataroomId={dataroom.id}
-        dataroomName={dataroom.name}
-        canSend={canInviteViewers}
-        onSuccess={() => router.push(`/datarooms/${dataroom.id}/participants`)}
-      />
     </AppLayout>
   );
 }

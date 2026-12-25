@@ -1,3 +1,8 @@
+import { boundedArray } from "@/cx/bounded-array";
+import {
+  readJsonBody,
+  requestBodyErrorResponse,
+} from "@/cx/request-limits";
 import { NextRequest, NextResponse } from "next/server";
 
 import { getServerSession } from "next-auth";
@@ -13,31 +18,35 @@ import { ratelimit } from "@/lib/redis";
 import { CustomUser } from "@/lib/types";
 import { log } from "@/lib/utils";
 
+// No Next.js data cache for fetch() here (CVE-2026-64647, CVE-2026-64648,
+// GHSA-pc58-hwjq-p385; see docs/SECURITY-ADVISORIES.md).
+export const fetchCache = "force-no-store";
+
 const MAX_PAGES_PER_REQUEST = 15;
+// A visitor's page batch is a few hundred bytes.
+const BODY_LIMIT_BYTES = 16 * 1024;
 const VIEW_MAX_AGE_MS = 23 * 60 * 60 * 1000; // 23 hours
 
 const viewRequestSchema = z.object({
   viewId: z.string().cuid(),
   documentVersionId: z.string().cuid(),
-  pageNumbers: z
-    .array(z.number().int().positive())
-    .min(1)
-    .max(MAX_PAGES_PER_REQUEST),
+  pageNumbers: boundedArray(z.number().int().positive(), MAX_PAGES_PER_REQUEST, {
+    min: 1,
+  }),
 });
 
 const previewRequestSchema = z.object({
   previewToken: z.string().min(1),
   linkId: z.string().min(1),
   documentVersionId: z.string().cuid(),
-  pageNumbers: z
-    .array(z.number().int().positive())
-    .min(1)
-    .max(MAX_PAGES_PER_REQUEST),
+  pageNumbers: boundedArray(z.number().int().positive(), MAX_PAGES_PER_REQUEST, {
+    min: 1,
+  }),
 });
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const body = await readJsonBody(request, BODY_LIMIT_BYTES);
 
     const viewParsed = viewRequestSchema.safeParse(body);
     const previewParsed = previewRequestSchema.safeParse(body);
@@ -226,6 +235,8 @@ export async function POST(request: NextRequest) {
 
     return await fetchAndReturnPages(documentVersionId, pageNumbers);
   } catch (error) {
+    const bodyError = requestBodyErrorResponse(error);
+    if (bodyError) return bodyError;
     log({
       message: `Failed to fetch page URLs. \n\n ${error}`,
       type: "error",

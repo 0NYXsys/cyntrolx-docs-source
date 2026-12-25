@@ -1,5 +1,9 @@
+// Modified for CyntrolX Docs (2026-11-14): unknown browsers and systems get a
+// local icon instead of an image from a third-party site.
 import {
+  AppWindowIcon,
   Gamepad2Icon,
+  GlobeIcon,
   MonitorIcon,
   SmartphoneIcon,
   TabletSmartphoneIcon,
@@ -7,7 +11,6 @@ import {
   WatchIcon,
 } from "lucide-react";
 
-import { BlurImage } from "@/components/blur-image";
 import { Apple, Chrome, Safari } from "@/components/ui/devices";
 
 export default function UAIcon({
@@ -42,39 +45,15 @@ export default function UAIcon({
     } else if (display === "Safari" || display === "Mobile Safari") {
       return <Safari className={className} />;
     } else {
-      return (
-        <BlurImage
-          src={`https://faisalman.github.io/ua-parser-js/images/browsers/${display.toLowerCase()}.png`}
-          alt={display}
-          width={20}
-          height={20}
-          className={className}
-        />
-      );
+      return <GlobeIcon className={className} aria-label={display} />;
     }
   } else if (type === "os") {
     if (display === "Mac OS" || display === "iOS") {
       return <Apple className="-mx-1 h-5 w-5" />;
     } else {
-      return (
-        <BlurImage
-          src={`https://faisalman.github.io/ua-parser-js/images/os/${display.toLowerCase()}.png`}
-          alt={display}
-          width={30}
-          height={20}
-          className="h-4 w-5"
-        />
-      );
+      return <AppWindowIcon className={className} aria-label={display} />;
     }
   } else {
-    return (
-      <BlurImage
-        src={`https://faisalman.github.io/ua-parser-js/images/companies/default.png`}
-        alt={display}
-        width={20}
-        height={20}
-        className={className}
-      />
-    );
+    return <GlobeIcon className={className} aria-label={display} />;
   }
 }

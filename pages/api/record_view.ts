@@ -6,7 +6,7 @@ import { newId } from "@/lib/id-helper";
 import { publishPageView } from "@/lib/tinybird";
 import { Geo } from "@/lib/types";
 import { capitalize, getDomainWithoutWWW, log } from "@/lib/utils";
-import { LOCALHOST_GEO_DATA, getGeoData } from "@/lib/utils/geo";
+import { getGeoData } from "@/lib/utils/geo";
 import { userAgentFromString } from "@/lib/utils/user-agent";
 
 const bodyValidation = z.object({
@@ -50,8 +50,8 @@ export default async function handle(
     return;
   }
 
-  const geo: Geo =
-    process.env.VERCEL === "1" ? getGeoData(req.headers) : LOCALHOST_GEO_DATA;
+  // Empty unless TRUST_PROXY_GEO_HEADERS=true (cx/analytics/geo.ts).
+  const geo: Geo = getGeoData(req.headers);
 
   const referer = req.headers.referer;
   const ua = userAgentFromString(req.headers["user-agent"]);

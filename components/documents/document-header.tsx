@@ -5,8 +5,7 @@ import { useRouter } from "next/router";
 import { useEffect, useRef, useState } from "react";
 
 import { useTeam } from "@/context/team-context";
-import { DocumentAIDialog } from "@/ee/features/ai/components/document-ai-dialog";
-import { PlanEnum } from "@/ee/stripe/constants";
+import { PlanEnum } from "@/cx/plan";
 import { Document, DocumentVersion } from "@prisma/client";
 import {
   ArchiveXIcon,
@@ -22,7 +21,6 @@ import {
   MoonIcon,
   ScanEyeIcon,
   ServerIcon,
-  SheetIcon,
   SunIcon,
   TrashIcon,
   ViewIcon,
@@ -42,15 +40,12 @@ import {
   DocumentWithVersion,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import {
-  ensureFileExtension,
-  supportsAdvancedExcelMode,
-} from "@/lib/utils/get-content-type";
+import { ensureFileExtension } from "@/lib/utils/get-content-type";
 import { fileIcon } from "@/lib/utils/get-file-icon";
 
 import FileUp from "@/components/shared/icons/file-up";
 import MoreVertical from "@/components/shared/icons/more-vertical";
-import PapermarkSparkle from "@/components/shared/icons/papermark-sparkle";
+import SparkleIcon from "@/components/shared/icons/sparkle-icon";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,
@@ -71,24 +66,6 @@ import { Input } from "@/components/ui/input";
 import PlanBadge from "../billing/plan-badge";
 import { UpgradePlanModal } from "../billing/upgrade-plan-modal";
 
-// Redaction dialogs are only opened on demand from the 3-dot menu. Dynamic
-// imports keep their (lucide + radix + feature code) off the document-page
-// initial bundle.
-const RedactionJobsDialog = dynamic(
-  () =>
-    import("@/ee/features/redaction/components/redaction-jobs-dialog").then(
-      (mod) => ({ default: mod.RedactionJobsDialog }),
-    ),
-  { ssr: false },
-);
-const RedactionConfigDialog = dynamic(
-  () =>
-    import("@/ee/features/redaction/components/redaction-config-dialog").then(
-      (mod) => ({ default: mod.RedactionConfigDialog }),
-    ),
-  { ssr: false },
-);
-import AdvancedSheet from "../shared/icons/advanced-sheet";
 import PortraitLandscape from "../shared/icons/portrait-landscape";
 import LoadingSpinner from "../ui/loading-spinner";
 import { ButtonTooltip } from "../ui/tooltip";
@@ -134,7 +111,7 @@ export default function DocumentHeader({
   const { isPro, isFree, isTrial, isBusiness, isDatarooms } = usePlan();
   const { canUseAI, isAIEnabled } = useTeamAI();
   const { isFeatureEnabled } = useFeatureFlags();
-  const isRedactionEnabled = isFeatureEnabled("redaction");
+  const isRedactionEnabled = false;
   const [isEditingName, setIsEditingName] = useState<boolean>(false);
   const [nameDraft, setNameDraft] = useState<string>("");
   const [menuOpen, setMenuOpen] = useState<boolean>(false);
@@ -455,38 +432,6 @@ export default function DocumentHeader({
     }
   };
 
-  const toggleAdvancedExcel = async (document: Document, enabled: boolean) => {
-    toast.promise(
-      fetch(`/api/teams/${teamId}/documents/${document.id}/advanced-mode`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled }),
-      }).then(async (response) => {
-        if (!response.ok) {
-          const { message } = await response.json();
-          throw new Error(message);
-        }
-        const { message } = await response.json();
-        mutate(`/api/teams/${teamId}/documents/${document.id}`);
-        if (enabled) {
-          handleCloseAlert("enable-advanced-excel-alert");
-        }
-        return message;
-      }),
-      {
-        loading: enabled
-          ? "Enabling advanced Excel mode..."
-          : "Disabling advanced Excel mode...",
-        success: (message) => message,
-        error: (error) =>
-          error.message ||
-          (enabled
-            ? "Failed to enable advanced Excel mode"
-            : "Failed to disable advanced Excel mode"),
-      },
-    );
-  };
-
   // export method to fetch the visits data and convert to csv.
   const exportVisitCounts = (document: Document) => {
     if (isFree) {
@@ -749,15 +694,6 @@ export default function DocumentHeader({
             )}
           </div>
 
-          {prismaDocument.type === "sheet" &&
-            prismaDocument.advancedExcelEnabled && (
-              <ButtonTooltip content="Advanced Excel mode">
-                <span className="mt-1 text-xs">
-                  <AdvancedSheet className="h-6 w-6" />
-                </span>
-              </ButtonTooltip>
-            )}
-
           {prismaDocument.downloadOnly && (
             <ButtonTooltip content="Download only">
               <span className="text-xs">
@@ -835,7 +771,7 @@ export default function DocumentHeader({
                   className="hidden size-8 md:flex lg:size-9"
                   onClick={() => setAiDialogOpen(true)}
                 >
-                  <PapermarkSparkle className="h-5 w-5 text-emerald-500" />
+                  <SparkleIcon className="h-5 w-5 text-emerald-500" />
                 </Button>
               </ButtonTooltip>
             ) : (
@@ -850,7 +786,7 @@ export default function DocumentHeader({
                   {enablingAI ? (
                     <LoadingSpinner className="h-5 w-5" />
                   ) : (
-                    <PapermarkSparkle className="h-5 w-5" />
+                    <SparkleIcon className="h-5 w-5" />
                   )}
                 </Button>
               </ButtonTooltip>
@@ -910,23 +846,6 @@ export default function DocumentHeader({
 
                 <DropdownMenuSeparator />
               </DropdownMenuGroup>
-              {prismaDocument.type === "sheet" &&
-                supportsAdvancedExcelMode(primaryVersion.contentType) &&
-                (isPro || isBusiness || isDatarooms || isTrial) && (
-                  <DropdownMenuItem
-                    onClick={() =>
-                      toggleAdvancedExcel(
-                        prismaDocument,
-                        !prismaDocument.advancedExcelEnabled,
-                      )
-                    }
-                  >
-                    <SheetIcon className="mr-2 h-4 w-4" />
-                    {prismaDocument.advancedExcelEnabled
-                      ? "Disable Advanced Mode"
-                      : "Enable Advanced Mode"}
-                  </DropdownMenuItem>
-                )}
               {!dataroomId && !isDataroomMember && (
                 <DropdownMenuItem
                   onClick={() => {
@@ -947,18 +866,6 @@ export default function DocumentHeader({
                 </DropdownMenuItem>
               )}
 
-              {/* Redaction jobs - beta, PDFs only */}
-              {isRedactionEnabled && primaryVersion.type === "pdf" ? (
-                <DropdownMenuItem
-                  onClick={() => {
-                    setRedactionJobsOpen(true);
-                    setMenuOpen(false);
-                  }}
-                >
-                  <ScanEyeIcon className="mr-2 h-4 w-4" />
-                  Redaction jobs
-                </DropdownMenuItem>
-              ) : null}
 
               {onBulkImportLinks && (
                 <DropdownMenuItem
@@ -985,7 +892,7 @@ export default function DocumentHeader({
                       setMenuOpen(false);
                     }}
                   >
-                    <PapermarkSparkle className="mr-2 h-4 w-4 text-emerald-500" />
+                    <SparkleIcon className="mr-2 h-4 w-4 text-emerald-500" />
                     AI Agents Settings
                   </DropdownMenuItem>
                 ) : (
@@ -996,7 +903,7 @@ export default function DocumentHeader({
                     }}
                     disabled={enablingAI}
                   >
-                    <PapermarkSparkle className="mr-2 h-4 w-4" />
+                    <SparkleIcon className="mr-2 h-4 w-4" />
                     {enablingAI ? "Enabling AI..." : "Enable AI Agents"}
                   </DropdownMenuItem>
                 ))}
@@ -1189,58 +1096,6 @@ export default function DocumentHeader({
         />
       )}
 
-      {prismaDocument.type === "sheet" &&
-        supportsAdvancedExcelMode(primaryVersion.contentType) &&
-        isFree &&
-        !isTrial && (
-          <AlertBanner
-            id="advanced-excel-alert"
-            variant="default"
-            title="Advanced Excel mode"
-            description={
-              <>
-                You can turn on advanced excel mode by{" "}
-                <span
-                  className="hover:text-primary/ 80 cursor-pointer underline underline-offset-4"
-                  onClick={() =>
-                    handleUpgradeClick(PlanEnum.Pro, "advanced-excel-mode")
-                  }
-                >
-                  upgrading
-                </span>{" "}
-                to Pro plan to preserve the file formatting. This uses the
-                Microsoft Office viewer.
-              </>
-            }
-            onClose={() => handleCloseAlert("advanced-excel-alert")}
-          />
-        )}
-
-      {prismaDocument.type === "sheet" &&
-        !prismaDocument.advancedExcelEnabled &&
-        supportsAdvancedExcelMode(primaryVersion.contentType) &&
-        (isPro || isBusiness || isDatarooms || isTrial) && (
-          <AlertBanner
-            id="enable-advanced-excel-alert"
-            variant="default"
-            title="Advanced Excel mode"
-            description={
-              <>
-                You can{" "}
-                <span
-                  className="cursor-pointer underline underline-offset-4 hover:text-primary/80"
-                  onClick={() => setMenuOpen(true)}
-                >
-                  turn on
-                </span>{" "}
-                advanced excel mode to improve the file formatting.
-                <br /> The advanced mode uses Microsoft viewer.
-              </>
-            }
-            onClose={() => handleCloseAlert("enable-advanced-excel-alert")}
-          />
-        )}
-
       {addDataRoomOpen ? (
         <AddToDataroomModal
           open={addDataRoomOpen}
@@ -1277,37 +1132,7 @@ export default function DocumentHeader({
         />
       )}
 
-      {/* AI Agents Dialog */}
-      <DocumentAIDialog
-        open={aiDialogOpen}
-        onOpenChange={setAiDialogOpen}
-        documentId={prismaDocument.id}
-        teamId={teamId}
-        agentsEnabled={prismaDocument.agentsEnabled}
-        vectorStoreFileId={primaryVersion.vectorStoreFileId}
-      />
 
-      {isRedactionEnabled && primaryVersion.type === "pdf" ? (
-        <>
-          {redactionJobsOpen ? (
-            <RedactionJobsDialog
-              open={redactionJobsOpen}
-              onOpenChange={setRedactionJobsOpen}
-              documentId={prismaDocument.id}
-              documentName={prismaDocument.name}
-              onStartNew={() => setRedactionConfigOpen(true)}
-            />
-          ) : null}
-          {redactionConfigOpen ? (
-            <RedactionConfigDialog
-              open={redactionConfigOpen}
-              onOpenChange={setRedactionConfigOpen}
-              documentId={prismaDocument.id}
-              documentName={prismaDocument.name}
-            />
-          ) : null}
-        </>
-      ) : null}
     </header>
   );
 }

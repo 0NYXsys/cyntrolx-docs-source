@@ -1,5 +1,7 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
+import { assertStorageUrl } from "@/cx/storage/url-guard";
+
 import { getFileNameWithPdfExtension, log } from "@/lib/utils";
 import {
   type ViewerData,
@@ -13,47 +15,11 @@ export const config = {
 };
 
 /**
- * Validates a URL to prevent SSRF attacks.
- * Only allows HTTPS requests to the configured distribution hosts.
+ * Validates a URL to prevent SSRF attacks. Modified for CyntrolX Docs
+ * (2026-11-14): only the configured storage origins may be fetched.
  */
 function validateUrl(urlString: string): URL {
-  let parsedUrl: URL;
-
-  // Parse the URL
-  try {
-    parsedUrl = new URL(urlString);
-  } catch (error) {
-    throw new Error("Invalid URL format");
-  }
-
-  // Validate protocol - only HTTPS allowed
-  if (parsedUrl.protocol !== "https:") {
-    throw new Error("Only HTTPS URLs are allowed");
-  }
-
-  // Get allowed distribution hosts from environment
-  const allowedHosts = [
-    process.env.NEXT_PRIVATE_UPLOAD_DISTRIBUTION_HOST,
-    process.env.NEXT_PRIVATE_UPLOAD_DISTRIBUTION_HOST_US,
-  ].filter((host): host is string => !!host);
-
-  if (allowedHosts.length === 0) {
-    throw new Error("No distribution hosts configured");
-  }
-
-  // Validate hostname against allow-list
-  const hostname = parsedUrl.hostname.toLowerCase();
-  const isAllowedHost = allowedHosts.some(
-    (allowedHost) => hostname === allowedHost.toLowerCase(),
-  );
-
-  if (!isAllowedHost) {
-    throw new Error(
-      "Host not allowed. Only requests to configured distribution hosts are permitted",
-    );
-  }
-
-  return parsedUrl;
+  return assertStorageUrl(urlString);
 }
 
 export default async (req: NextApiRequest, res: NextApiResponse) => {

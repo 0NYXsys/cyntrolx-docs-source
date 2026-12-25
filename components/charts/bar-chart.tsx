@@ -88,7 +88,7 @@ export default function BarChartComponent({
         data={renamedData}
         index="pageNumber"
         categories={["Time spent per page"]}
-        colors={["emerald"]}
+        colors={["violet"]}
         valueFormatter={timeFormatter}
         yAxisWidth={50}
         showGridLines={false}

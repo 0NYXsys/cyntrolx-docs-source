@@ -1,6 +1,5 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { resolveOwnedBrandId } from "@/ee/features/branding/lib/resolve-base-brand";
 import { LinkAudienceType } from "@prisma/client";
 import { customAlphabet } from "nanoid";
 import { getServerSession } from "next-auth/next";
@@ -233,8 +232,8 @@ export default async function handle(
 
     let { domain, slug, ...linkData } = linkDomainData;
 
-    // set domain and slug to null if the domain is papermark.com
-    if (domain && domain === "papermark.com") {
+    // CyntrolX Docs: links always use the install's own address.
+    if (domain) {
       domain = null;
       slug = null;
     }
@@ -378,7 +377,7 @@ export default async function handle(
     const nextBrandId =
       linkData.brandId === undefined
         ? undefined
-        : await resolveOwnedBrandId(teamId, linkData.brandId);
+        : null; // CyntrolX Docs: per-link brands are not supported
 
     const updatedLink = await prisma.$transaction(async (tx) => {
       const link = await tx.link.update({

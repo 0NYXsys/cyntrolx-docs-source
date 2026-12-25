@@ -4,7 +4,6 @@
     "updatedOn": "{{date}} に更新",
     "lastUpdated": "最終更新 {{date}}",
     "secureFooter": "セキュリティ提供：",
-    "papermark": "Papermark",
     "copyright": "© {{year}}{{name}}"
   },
   "tabs": {

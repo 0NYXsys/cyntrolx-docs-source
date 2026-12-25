@@ -1,137 +1,60 @@
-<div align="center">
-  <h1 align="center">Papermark</h1>
-  <h3>The open-source DocSend alternative.</h3>
+# CyntrolX Docs
 
-<a target="_blank" href="https://www.producthunt.com/posts/papermark-3?utm_source=badge-top-post-badge&amp;utm_medium=badge&amp;utm_souce=badge-papermark"><img src="https://api.producthunt.com/widgets/embed-image/v1/top-post-badge.svg?post_id=411605&amp;theme=light&amp;period=daily" alt="Papermark - The open-source DocSend alternative | Product Hunt" style="width:250px;height:40px"></a>
+Share documents and data rooms through controlled links, and see who viewed
+what, page by page. Self-hosted: your Postgres, Redis, S3-compatible bucket,
+SMTP relay and OpenID Connect identity provider.
 
-</div>
+CyntrolX Docs is a **modified version of [Papermark](https://github.com/mfts/papermark)**
+(AGPL-3.0). See [NOTICE](NOTICE), [CHANGES.md](CHANGES.md) and [LICENSE](LICENSE).
+The upstream commercial `ee/` code is not included.
 
-<div align="center">
-  <a href="https://www.papermark.com">papermark.com</a>
-</div>
+## What it does
 
-<br/>
+- Upload PDFs (rendered to page images by a background worker), images,
+  spreadsheets, videos and other files; Office files are offered as downloads.
+- Share links with e-mail gate (optionally verified by a one-time code),
+  password, expiry, allow and block lists, download toggle, dynamic
+  watermark, screenshot protection, click-through agreements, custom form
+  fields and link previews.
+- Data rooms with folders, viewer groups and per-group access.
+- Analytics per link, per visitor and per page (time spent), stored in your
+  Postgres; CSV export; e-mail notifications on views.
+- Teams mapped from the identity provider's `tenant` claim.
 
-<div align="center">
-  <a href="https://github.com/mfts/papermark/stargazers"><img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/mfts/papermark"></a>
-  <a href="https://twitter.com/papermarkio"><img alt="Twitter Follow" src="https://img.shields.io/twitter/follow/papermarkio"></a>
-  <a href="https://github.com/mfts/papermark/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/badge/license-AGPLv3-purple"></a>
-</div>
+## Run it
 
-<br/>
-
-Papermark is the open-source document-sharing alternative to DocSend, featuring built-in analytics and custom domains.
-
-## Features
-
-- **Shareable Links:** Share your documents securely by sending a custom link.
-- **Custom Branding:** Add a custom domain and your own branding.
-- **Analytics:** Gain insights through document tracking and soon page-by-page analytics.
-- **Self-hosted, Open-source:** Host it yourself and customize it as needed.
-
-## Demo
-
-![Papermark Welcome GIF](.github/images/papermark-welcome.gif)
-
-## Tech Stack
-
-- [Next.js](https://nextjs.org/) – Framework
-- [TypeScript](https://www.typescriptlang.org/) – Language
-- [Tailwind](https://tailwindcss.com/) – CSS
-- [shadcn/ui](https://ui.shadcn.com) - UI Components
-- [Prisma](https://prisma.io) - ORM [![Made with Prisma](https://made-with.prisma.io/dark.svg)](https://prisma.io)
-- [PostgreSQL](https://www.postgresql.org/) - Database
-- [NextAuth.js](https://next-auth.js.org/) – Authentication
-- [Tinybird](https://tinybird.co) – Analytics
-- [Resend](https://resend.com) – Email
-- [Stripe](https://stripe.com) – Payments
-- [Vercel](https://vercel.com/) – Hosting
-
-## Getting Started
-
-### Prerequisites
-
-Here's what you need to run Papermark:
-
-- Node.js (version >= 18.17.0)
-- PostgreSQL Database
-- Blob storage (currently [AWS S3](https://aws.amazon.com/s3/) or [Vercel Blob](https://vercel.com/storage/blob))
-- [Resend](https://resend.com) (for sending emails)
-
-### 1. Clone the repository
-
-```shell
-git clone https://github.com/mfts/papermark.git
-cd papermark
-```
-
-### 2. Install npm dependencies
-
-```shell
-npm install
-```
-
-### 3. Copy the environment variables to `.env` and change the values
-
-```shell
-cp .env.example .env
-```
-
-### 4. Initialize the database
-
-```shell
-npm run dev:prisma
-```
-
-### 5. Run the dev server
-
-```shell
-npm run dev
-```
-
-### 6. Open the app in your browser
-
-Visit [http://localhost:3000](http://localhost:3000) in your browser.
-
-## Tinybird Instructions
-
-To prepare the Tinybird database, follow these steps:
-
-0. We use `pipenv` to manage our Python dependencies. If you don't have it installed, you can install it using the following command:
-   ```sh
-   pkgx pipenv
-   ```
-1. Download the Tinybird CLI from [here](https://www.tinybird.co/docs/cli.html) and install it on your system.
-2. After authenticating with the Tinybird CLI, navigate to the `lib/tinybird` directory:
-   ```sh
-   cd lib/tinybird
-   ```
-3. Push the necessary data sources using the following command:
-   ```sh
-   tb push datasources/*
-   tb push endpoints/get_*
-   ```
-4. Don't forget to set the `TINYBIRD_TOKEN` with the appropriate rights in your `.env` file.
-
-#### Updating Tinybird
+| Need | Use |
+|---|---|
+| Node.js 24, Postgres 16, Redis 7 (`noeviction`) | |
+| S3-compatible storage | AWS S3, MinIO, Ceph |
+| SMTP | Amazon SES SMTP or any relay |
+| OpenID Connect provider | redirect URI `https://<host>/api/auth/callback/oidc`, scopes `openid profile email`, a `tenant` claim in the ID token |
 
 ```sh
-pipenv shell
-## start: pkgx-specific
-cd ..
-cd papermark
-## end: pkgx-specific
-pipenv update tinybird-cli
+npm ci
+cp .env.example .env            # fill in, see docs/ENVIRONMENT.md
+npm run db:migrate
+npm run build && npm start      # the job worker starts with the server
 ```
 
-## Contributing
+Container image: see the [Dockerfile](Dockerfile); `docker run IMAGE migrate`
+applies migrations, the default command serves on port 3000, health at
+`/api/health`. AWS: [deploy/aws](deploy/aws/README.md) (CloudFormation for
+Fargate, ALB, RDS, ElastiCache, S3, Secrets Manager, SES SMTP).
 
-Papermark is an open-source project, and we welcome contributions from the community.
+## Develop and test
 
-If you'd like to contribute, please fork the repository and make any changes you'd like. Pull requests are warmly welcome.
+```sh
+npm run dev
+npm test                 # unit tests; set TEST_DATABASE_URL / TEST_REDIS_URL for integration tests
+npm run test:e2e         # full flow against a running stack, see tests/e2e/README.md
+npm run check:brand      # no upstream names in user-visible output
+```
 
-### Our Contributors ✨
+First-party modules written for CyntrolX Docs live in [`cx/`](cx/README.md).
 
-<a href="https://github.com/mfts/papermark/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=mfts/papermark" />
-</a>
+## Licence
+
+AGPL-3.0. If you run a modified version for users over a network, offer them
+its source: set `NEXT_PUBLIC_SOURCE_URL` to where your deployed source lives;
+the app links to it from the sign-in page, the account menu and visitor pages.

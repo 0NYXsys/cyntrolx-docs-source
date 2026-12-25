@@ -1,11 +1,28 @@
 "use client";
 
-import { useRealtimeRunsWithTag } from "@trigger.dev/react-hooks";
+import useSWR from "swr";
 
 import { parseStatus } from "@/lib/utils/trigger-status";
 
+// Modified for CyntrolX Docs (2026-11-14): polls the local job-progress
+// endpoint instead of subscribing to a hosted realtime service.
+
 type RunStatus =
-  ReturnType<typeof useRealtimeRunsWithTag>["runs"][number]["status"];
+  | "QUEUED"
+  | "DELAYED"
+  | "EXECUTING"
+  | "WAITING"
+  | "COMPLETED"
+  | "FAILED"
+  | "CRASHED"
+  | "CANCELED"
+  | "SYSTEM_FAILURE";
+
+type ProgressRun = {
+  id: string;
+  status: RunStatus;
+  metadata?: Record<string, unknown>;
+};
 
 interface IDocumentProgressStatus {
   state: RunStatus;
@@ -13,71 +30,56 @@ interface IDocumentProgressStatus {
   text: string;
 }
 
+const ACTIVE: RunStatus[] = ["QUEUED", "DELAYED", "EXECUTING", "WAITING"];
+const FAILED: RunStatus[] = ["FAILED", "CRASHED", "CANCELED", "SYSTEM_FAILURE"];
+
 export function useDocumentProgressStatus(
-  documentVersionId: string,
+  _documentVersionId: string,
   publicAccessToken: string | undefined,
 ) {
-  const { runs, error } = useRealtimeRunsWithTag(
-    `version:${documentVersionId}`,
+  const { data, error } = useSWR<{ runs: ProgressRun[] }>(
+    publicAccessToken
+      ? `/api/jobs/progress?token=${encodeURIComponent(publicAccessToken)}`
+      : null,
+    (url: string) =>
+      fetch(url).then((r) => {
+        if (!r.ok) throw new Error(`Progress request failed: ${r.status}`);
+        return r.json();
+      }),
     {
-      enabled: !!publicAccessToken,
-      accessToken: publicAccessToken,
+      refreshInterval: (latest) => {
+        const list = latest?.runs ?? [];
+        if (list.length === 0) return 1500;
+        return list.some((r) => ACTIVE.includes(r.status)) ? 1500 : 0;
+      },
+      revalidateOnFocus: false,
     },
   );
 
-  // Find the most recent active run (QUEUED or EXECUTING)
-  const activeRun = runs.find((run) =>
-    ["QUEUED", "EXECUTING", "WAITING"].includes(run.status),
-  );
-
+  const runs = data?.runs ?? [];
   const status: IDocumentProgressStatus = {
     state: "QUEUED",
     progress: 0,
     text: "Initializing...",
   };
 
-  // If we have no runs at all
-  if (runs.length === 0) {
-    return { status, error, run: undefined };
-  }
+  if (runs.length === 0) return { status, error, run: undefined };
 
-  // If we found an active run, use its status
-  if (activeRun) {
-    status.state = activeRun.status;
-    if (activeRun.metadata) {
-      const { progress, text } = parseStatus(activeRun.metadata);
+  const pick = runs.find((r) => ACTIVE.includes(r.status)) ??
+    runs.find((r) => FAILED.includes(r.status));
+
+  if (pick) {
+    status.state = pick.status;
+    if (pick.metadata) {
+      const { progress, text } = parseStatus(pick.metadata as any);
       status.progress = progress;
       status.text = text;
     }
-    return { status, error, run: activeRun };
+    return { status, error, run: pick };
   }
 
-  // Check if any run has failed
-  const failedRun = runs.find((run) =>
-    ["FAILED", "CRASHED", "CANCELED", "SYSTEM_FAILURE"].includes(run.status),
-  );
-
-  if (failedRun) {
-    status.state = failedRun.status;
-    if (failedRun.metadata) {
-      const { progress, text } = parseStatus(failedRun.metadata);
-      status.progress = progress;
-      status.text = text;
-    }
-    return { status, error, run: failedRun };
-  }
-
-  // If all runs are completed
-  const allCompleted = runs.every((run) => run.status === "COMPLETED");
-  if (allCompleted) {
-    status.state = "COMPLETED";
-    status.progress = 100;
-    status.text = "Processing complete";
-  }
-
-  return {
-    status,
-    error,
-    run: runs[0], // Return most recent run
-  };
+  status.state = "COMPLETED";
+  status.progress = 100;
+  status.text = "Processing complete";
+  return { status, error, run: runs[0] };
 }

@@ -3,7 +3,6 @@ import { useRouter } from "next/router";
 
 import { useEffect, useState } from "react";
 
-import WorkflowAccessView from "@/ee/features/workflows/components/workflow-access-view";
 import { Brand, DataroomBrand, DataroomDocument } from "@prisma/client";
 import Cookies from "js-cookie";
 import { useSession } from "next-auth/react";
@@ -120,37 +119,9 @@ export const getStaticProps = async (context: GetStaticPropsContext) => {
     // helper falls back to English in that case.
     const i18nProps = await buildViewerI18nPageProps(brand as any);
 
-    // Handle workflow links - minimal props needed
+    // CyntrolX Docs: workflow links are not served.
     if (linkType === "WORKFLOW_LINK") {
-      return {
-        props: {
-          linkData: {
-            linkType: "WORKFLOW_LINK",
-            entryLinkId: linkId,
-            brand: brand || null,
-          },
-          notionData: {
-            rootNotionPageId: null,
-            recordMap: null,
-            theme: null,
-          },
-          meta: {
-            enableCustomMetatag: publicMeta.enableCustomMetatag,
-            metaTitle: publicMeta.metaTitle,
-            metaDescription: publicMeta.metaDescription,
-            metaImage: publicMeta.metaImage,
-            metaUrl: `https://www.papermark.com/view/${linkId}`,
-            metaFavicon: publicMeta.metaFavicon,
-          },
-          showPoweredByBanner: false,
-          showAccountCreationSlide: false,
-          useAdvancedExcelViewer: false,
-          hideFooterOnAccessForm: false,
-          logoOnAccessForm: false,
-          ...i18nProps,
-        },
-        revalidate: 60,
-      };
+      return { notFound: true, revalidate: 10 };
     }
 
     if (!link) {
@@ -233,7 +204,7 @@ export const getStaticProps = async (context: GetStaticPropsContext) => {
             metaDescription: publicMeta.metaDescription,
             metaImage: publicMeta.metaImage,
             metaFavicon: publicMeta.metaFavicon,
-            metaUrl: `https://www.papermark.com/view/${linkId}`,
+            metaUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/view/${linkId}`,
           },
           showPoweredByBanner: link.showBanner || teamPlan === "free",
           showAccountCreationSlide: link.showBanner || teamPlan === "free",
@@ -315,7 +286,7 @@ export const getStaticProps = async (context: GetStaticPropsContext) => {
             metaDescription: publicMeta.metaDescription,
             metaImage: publicMeta.metaImage,
             metaFavicon: publicMeta.metaFavicon,
-            metaUrl: `https://www.papermark.com/view/${linkId}`,
+            metaUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/view/${linkId}`,
           },
           showPoweredByBanner: false,
           showAccountCreationSlide: false,
@@ -371,7 +342,7 @@ function ViewPageInner({
     const cookieToken =
       Cookies.get("pm_vft") ||
       Cookies.get(`pm_drs_flag_${router.query.linkId}`);
-    const storedEmail = window.localStorage.getItem("papermark.email");
+    const storedEmail = window.localStorage.getItem("cxdocs.email");
     if (cookieToken) {
       setStoredToken(cookieToken);
       if (storedEmail) {
@@ -414,24 +385,6 @@ function ViewPageInner({
   const disableEditPassword = !!disableEditEmail && !!urlPasscode;
   const { linkType } = linkData;
 
-  // Render workflow access view for WORKFLOW_LINK
-  if (linkType === "WORKFLOW_LINK") {
-    const { entryLinkId, brand } = linkData as WorkflowLinkData;
-
-    return (
-      <>
-        <CustomMetaTag
-          favicon={meta.metaFavicon}
-          enableBranding={false}
-          title="Access Workflow | Powered by Papermark"
-          description={null}
-          imageUrl={null}
-          url={meta.metaUrl ?? ""}
-        />
-        <WorkflowAccessView entryLinkId={entryLinkId} brand={brand} />
-      </>
-    );
-  }
 
   // Render the document view for DOCUMENT_LINK
   if (linkType === "DOCUMENT_LINK") {
@@ -444,7 +397,7 @@ function ViewPageInner({
             favicon={meta.metaFavicon}
             enableBranding={meta.enableCustomMetatag ?? false}
             title={
-              meta.metaTitle ?? `${link?.document?.name} | Powered by Papermark`
+              meta.metaTitle ?? `${link?.document?.name} | CyntrolX Docs`
             }
             description={meta.metaDescription ?? null}
             imageUrl={meta.metaImage ?? null}
@@ -484,7 +437,7 @@ function ViewPageInner({
           favicon={meta.metaFavicon}
           enableBranding={meta.enableCustomMetatag ?? false}
           title={
-            meta.metaTitle ?? `${link?.document?.name} | Powered by Papermark`
+            meta.metaTitle ?? `${link?.document?.name} | CyntrolX Docs`
           }
           description={meta.metaDescription ?? null}
           imageUrl={meta.metaImage ?? null}
@@ -526,7 +479,7 @@ function ViewPageInner({
             favicon={meta.metaFavicon}
             enableBranding={meta.enableCustomMetatag ?? false}
             title={
-              meta.metaTitle ?? `${link?.dataroom?.name} | Powered by Papermark`
+              meta.metaTitle ?? `${link?.dataroom?.name} | CyntrolX Docs`
             }
             description={meta.metaDescription ?? null}
             imageUrl={meta.metaImage ?? null}
@@ -566,7 +519,7 @@ function ViewPageInner({
           favicon={meta.metaFavicon}
           enableBranding={meta.enableCustomMetatag ?? false}
           title={
-            meta.metaTitle ?? `${link?.dataroom?.name} | Powered by Papermark`
+            meta.metaTitle ?? `${link?.dataroom?.name} | CyntrolX Docs`
           }
           description={meta.metaDescription ?? null}
           imageUrl={meta.metaImage ?? null}

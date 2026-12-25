@@ -6,27 +6,21 @@ import { useRouter } from "next/router";
 import * as React from "react";
 import { useEffect, useState } from "react";
 
+// Modified for CyntrolX Docs (2026-11-14): navigation limited to the features
+// this build ships; no plan gates, upsell banners or third-party integrations.
 import { TeamContextType, initialState, useTeam } from "@/context/team-context";
-import { PlanEnum } from "@/ee/stripe/constants";
-import Cookies from "js-cookie";
 import {
-  BrushIcon,
   CogIcon,
   ContactIcon,
   FolderIcon,
   HouseIcon,
   Loader,
   ServerIcon,
-  WorkflowIcon,
 } from "lucide-react";
 
-import { useFeatureFlags } from "@/lib/hooks/use-feature-flags";
-import { useIsAdmin } from "@/lib/hooks/use-is-admin";
 import { useSelfMembership } from "@/lib/hooks/use-self-membership";
-import { usePlan } from "@/lib/swr/use-billing";
 import useDataroomsSimple from "@/lib/swr/use-datarooms-simple";
 import useLimits from "@/lib/swr/use-limits";
-import { useSlackIntegration } from "@/lib/swr/use-slack-integration";
 import { nFormatter } from "@/lib/utils";
 
 import { NavMain } from "@/components/sidebar/nav-main";
@@ -40,33 +34,16 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 
-import ProBanner from "../billing/pro-banner";
+import { SourceLink } from "../shared/source-link";
 import { Progress } from "../ui/progress";
-import SlackBanner from "./banners/slack-banner";
 
 export function AppSidebarContent() {
   const router = useRouter();
-  const [showProBanner, setShowProBanner] = useState<boolean | null>(null);
-  const [showSlackBanner, setShowSlackBanner] = useState<boolean | null>(null);
   const { currentTeam, teams, setCurrentTeam, isLoading }: TeamContextType =
     useTeam() || initialState;
-  const { isBusiness, isDatarooms, isDataroomsPlus, isFree, isTrial } =
-    usePlan();
-
   const { limits } = useLimits();
   const linksLimit = limits?.links;
   const documentsLimit = limits?.documents;
-
-  // Check Slack integration status
-  const { integration: slackIntegration } = useSlackIntegration({
-    enabled: !!currentTeam?.id,
-  });
-
-  // Check feature flags
-  const { features } = useFeatureFlags();
-
-  // Check if current user is admin (for gating Security)
-  const { isAdmin } = useIsAdmin();
 
   // Dataroom-scoped members only ever see their assigned datarooms.
   const { isDataroomMember } = useSelfMembership();
@@ -74,19 +51,6 @@ export function AppSidebarContent() {
   // Fetch datarooms for the current team (simple mode - no filters or extra data)
   // For scoped members the API already restricts this to their assigned rooms.
   const { datarooms } = useDataroomsSimple();
-
-  useEffect(() => {
-    if (Cookies.get("hideProBanner") !== "pro-banner") {
-      setShowProBanner(true);
-    } else {
-      setShowProBanner(false);
-    }
-    if (Cookies.get("hideSlackBanner") !== "slack-banner") {
-      setShowSlackBanner(true);
-    } else {
-      setShowSlackBanner(false);
-    }
-  }, []);
 
   // Prepare datarooms items for sidebar (limit to first 5, sorted by most recent)
   const dataroomItems =
@@ -100,138 +64,79 @@ export function AppSidebarContent() {
         }))
       : undefined;
 
-  const data = {
-    navMain: [
-      {
-        title: "Dashboard",
-        url: "/dashboard",
-        icon: HouseIcon,
-        current: router.pathname.includes("dashboard"),
-      },
-      {
-        title: "All Documents",
-        url: "/documents",
-        icon: FolderIcon,
-        current:
-          router.pathname.includes("documents") &&
-          !router.pathname.includes("datarooms"),
-      },
-      {
-        title: "All Datarooms",
-        url: "/datarooms",
-        icon: ServerIcon,
-        current: router.pathname === "/datarooms",
-        disabled: !isBusiness && !isDatarooms && !isDataroomsPlus && !isTrial,
-        trigger: "sidebar_datarooms",
-        plan: PlanEnum.Business,
-        highlightItem: ["datarooms"],
-        isActive:
-          router.pathname.includes("datarooms") &&
-          (isBusiness || isDatarooms || isDataroomsPlus || isTrial),
-        items:
-          isBusiness || isDatarooms || isDataroomsPlus || isTrial
-            ? dataroomItems
-            : undefined,
-      },
-      {
-        title: "Visitors",
-        url: "/visitors",
-        icon: ContactIcon,
-        current: router.pathname.includes("visitors"),
-        disabled: isFree && !isTrial,
-        trigger: "sidebar_visitors",
-        plan: PlanEnum.Pro,
-        highlightItem: ["visitors"],
-      },
-      {
-        title: "Workflows",
-        url: "/workflows",
-        icon: WorkflowIcon,
-        current: router.pathname.includes("/workflows"),
-        disabled: !features?.workflows,
-        trigger: "sidebar_workflows",
-        plan: PlanEnum.DataRoomsPlus,
-        highlightItem: ["workflows"],
-      },
-      {
-        title: "Branding",
-        url: "/branding",
-        icon: BrushIcon,
-        current:
-          router.pathname.includes("branding") &&
-          !router.pathname.includes("datarooms"),
-      },
-      {
-        title: "General Settings",
-        url: "/settings/general",
-        icon: CogIcon,
-        isActive:
-          router.pathname.includes("settings") &&
-          !router.pathname.includes("branding") &&
-          !router.pathname.includes("datarooms") &&
-          !router.pathname.includes("documents"),
-        items: [
-          {
-            title: "General",
-            url: "/settings/general",
-            current: router.pathname.includes("settings/general"),
-          },
-          {
-            title: "Team",
-            url: "/settings/people",
-            current: router.pathname.includes("settings/people"),
-          },
-          {
-            title: "Domains",
-            url: "/settings/domains",
-            current: router.pathname.includes("settings/domains"),
-          },
-          {
-            title: "Notifications",
-            url: "/settings/notifications",
-            current: router.pathname.includes("settings/notifications"),
-          },
-          {
-            title: "Slack",
-            url: "/settings/slack",
-            current: router.pathname.includes("settings/slack"),
-          },
-          {
-            title: "Webhooks",
-            url: "/settings/webhooks",
-            current: router.pathname.includes("settings/webhooks"),
-          },
-          {
-            title: "API Keys",
-            url: "/settings/tokens",
-            current: router.pathname.includes("settings/tokens"),
-          },
-          ...(isAdmin
-            ? [
-                {
-                  title: "Security",
-                  url: "/settings/security",
-                  current: router.pathname.includes("settings/security"),
-                },
-              ]
-            : []),
-          {
-            title: "Billing",
-            url: "/settings/billing",
-            current: router.pathname.includes("settings/billing"),
-          },
-        ],
-      },
-    ],
-  };
+  const settingsItems = [
+    {
+      title: "General",
+      url: "/settings/general",
+      current: router.pathname.includes("settings/general"),
+    },
+    {
+      title: "Team",
+      url: "/settings/people",
+      current: router.pathname.includes("settings/people"),
+    },
+    {
+      title: "Notifications",
+      url: "/settings/notifications",
+      current: router.pathname.includes("settings/notifications"),
+    },
+    {
+      title: "Link presets",
+      url: "/settings/presets",
+      current: router.pathname.includes("settings/presets"),
+    },
+    {
+      title: "Agreements",
+      url: "/settings/agreements",
+      current: router.pathname.includes("settings/agreements"),
+    },
+    {
+      title: "Tags",
+      url: "/settings/tags",
+      current: router.pathname.includes("settings/tags"),
+    },
+  ];
 
-  // Filter out items that should be hidden based on feature flags
-  let filteredNavMain = data.navMain.filter((item) => {
-    if (item.title === "Workflows" && !features?.workflows) {
-      return false;
-    }
-    return true;
-  });
+  let filteredNavMain = [
+    {
+      title: "Dashboard",
+      url: "/dashboard",
+      icon: HouseIcon,
+      current: router.pathname.includes("dashboard"),
+    },
+    {
+      title: "Documents",
+      url: "/documents",
+      icon: FolderIcon,
+      current:
+        router.pathname.includes("documents") &&
+        !router.pathname.includes("datarooms"),
+    },
+    {
+      title: "Data rooms",
+      url: "/datarooms",
+      icon: ServerIcon,
+      current: router.pathname === "/datarooms",
+      isActive: router.pathname.includes("datarooms"),
+      items: dataroomItems,
+    },
+    {
+      title: "Visitors",
+      url: "/visitors",
+      icon: ContactIcon,
+      current: router.pathname.includes("visitors"),
+    },
+    {
+      title: "Settings",
+      url: "/settings/general",
+      icon: CogIcon,
+      isActive:
+        router.pathname.includes("settings") &&
+        !router.pathname.includes("datarooms") &&
+        !router.pathname.includes("documents"),
+      items: settingsItems,
+    },
+  ];
 
   // Dataroom-scoped members get a single Datarooms section listing only their
   // assigned rooms. Dashboard, All Documents, Visitors, Workflows, Branding and
@@ -282,12 +187,6 @@ export function AppSidebarContent() {
         <SidebarMenu className="group-data-[collapsible=icon]:hidden">
           <SidebarMenuItem>
             <div>
-              {!slackIntegration && showSlackBanner ? (
-                <SlackBanner setShowSlackBanner={setShowSlackBanner} />
-              ) : null}
-              {isFree && !isTrial && showProBanner ? (
-                <ProBanner setShowProBanner={setShowProBanner} />
-              ) : null}
 
               <div className="mb-2">
                 {linksLimit ? (
@@ -308,16 +207,11 @@ export function AppSidebarContent() {
                 ) : null}
                 {linksLimit || documentsLimit ? (
                   <p className="mt-2 px-2 text-xs text-muted-foreground">
-                    <Link
-                      href="/settings/billing/upgrade"
-                      className="font-medium text-foreground underline-offset-2 hover:underline"
-                    >
-                      Change plan
-                    </Link>{" "}
-                    to increase limits
+                    Limits are set by your administrator.
                   </p>
                 ) : null}
               </div>
+              <SourceLink className="px-2 pb-1" />
             </div>
           </SidebarMenuItem>
         </SidebarMenu>
@@ -329,8 +223,8 @@ export function AppSidebarContent() {
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   return (
     <Sidebar
-      className="bg-gray-50 dark:bg-black"
-      sidebarClassName="bg-gray-50 dark:bg-black"
+      className="bg-sidebar"
+      sidebarClassName="bg-sidebar"
       side="left"
       variant="inset"
       collapsible="icon"

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { useRouter } from "next/router";
 
-import { isReferralsEnabled } from "@/ee/features/partners/lib/referrals";
+import { supportEmail } from "@/cx/brand";
 import {
   ChevronLeftIcon,
   CircleUserRound,
@@ -13,6 +13,9 @@ import { signOut, useSession } from "next-auth/react";
 import { toast } from "sonner";
 
 import { useDataroom } from "@/lib/swr/use-dataroom";
+
+import { ProductWordmark } from "@/components/shared/product-wordmark";
+import { signOutEverywhere } from "@/components/sidebar/nav-user";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -52,11 +55,8 @@ export function MobileHeader() {
             </p>
           </div>
         ) : (
-          <Link
-            href="/dashboard"
-            className="text-xl font-bold tracking-tighter text-foreground"
-          >
-            Papermark
+          <Link href="/dashboard" aria-label="Dashboard">
+            <ProductWordmark markSize={20} />
           </Link>
         )}
 
@@ -118,40 +118,25 @@ export function MobileHeader() {
               <Link href="/account/general">
                 <DropdownMenuItem>
                   <CircleUserRound className="mr-2 h-4 w-4" />
-                  User Settings
+                  Account settings
                 </DropdownMenuItem>
               </Link>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem
-                onClick={() => {
-                  navigator.clipboard.writeText("support@papermark.com");
-                  toast.success("support@papermark.com copied to clipboard");
-                }}
-              >
-                <MailIcon className="mr-2 h-4 w-4" />
-                Contact Support
-              </DropdownMenuItem>
-              {isReferralsEnabled() ? (
-                <Link href="/partners">
+              {supportEmail() ? (
+                <a href={`mailto:${supportEmail()}`}>
                   <DropdownMenuItem>
-                    <GiftIcon className="mr-2 h-4 w-4" />
-                    Earn and Refer
+                    <MailIcon className="mr-2 h-4 w-4" />
+                    Contact support
                   </DropdownMenuItem>
-                </Link>
+                </a>
               ) : null}
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onClick={() =>
-                signOut({
-                  callbackUrl: `${window.location.origin}`,
-                })
-              }
-            >
+            <DropdownMenuItem onClick={() => void signOutEverywhere()}>
               <LogOut className="mr-2 h-4 w-4" />
-              Log out
+              Sign out
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

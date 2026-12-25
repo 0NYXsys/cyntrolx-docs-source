@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 import {
   classifyDataroomBanner,
   type DataroomBannerKind,
-} from "@/ee/features/branding/lib/dataroom-banner";
+} from "@/cx/branding";
 
 type Props = {
   src: string | null | undefined;
@@ -30,18 +30,6 @@ export function DataroomBannerMedia({
 
   const fitClass =
     fit === "cover" ? "h-full w-full object-cover" : "w-full";
-
-  if (classified.kind === "youtube" && classified.youtubeId) {
-    return (
-      <iframe
-        className={cn(fitClass, "border-0", className)}
-        src={`https://www.youtube.com/embed/${classified.youtubeId}?modestbranding=1&rel=0`}
-        title={alt}
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-        allowFullScreen
-      />
-    );
-  }
 
   if (classified.kind === "video") {
     return (

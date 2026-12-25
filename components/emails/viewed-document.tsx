@@ -1,24 +1,19 @@
+// Rewritten for CyntrolX Docs (2026-11-14) on the shared e-mail layout.
 import React from "react";
 
 import {
-  Body,
-  Button,
-  Container,
-  Head,
-  Html,
-  Preview,
-  Section,
-  Tailwind,
-  Text,
-} from "react-email";
-
-import { Footer } from "./shared/footer";
+  EmailButton,
+  EmailFacts,
+  EmailLayout,
+  EmailText,
+  appLink,
+} from "./shared/layout";
 
 export default function ViewedDocument({
-  documentId = "123",
-  documentName = "Pitchdeck",
-  linkName = "Pitchdeck",
-  viewerEmail,
+  documentId = "cm3k9x2v40001",
+  documentName = "assessment-summary.pdf",
+  linkName = "Contoso board pack",
+  viewerEmail = "lena.berg@contoso.example",
   locationString,
 }: {
   documentId: string;
@@ -27,62 +22,34 @@ export default function ViewedDocument({
   viewerEmail: string | null;
   locationString?: string;
 }) {
+  const who = viewerEmail ?? "Someone";
   return (
-    <Html>
-      <Head />
-      <Preview>See who visited your document</Preview>
-      <Tailwind>
-        <Body className="mx-auto my-auto bg-white font-sans">
-          <Container className="mx-auto my-10 w-[465px] p-5">
-            <Text className="mx-0 mb-8 mt-4 p-0 text-center text-2xl font-normal">
-              <span className="font-bold tracking-tighter">Papermark</span>
-            </Text>
-            <Text className="mx-0 my-7 p-0 text-center text-xl font-semibold text-black">
-              New Document Visitor
-            </Text>
-            <Text className="text-sm leading-6 text-black">
-              Your document{" "}
-              <span className="font-semibold">{documentName}</span> was just
-              viewed by{" "}
-              <span className="font-semibold">
-                {viewerEmail ? `${viewerEmail}` : `someone`}
-              </span>
-              {locationString ? (
-                <span>
-                  {" "}
-                  in <span className="font-semibold">{locationString}</span>
-                </span>
-              ) : null}{" "}
-              from the link <span className="font-semibold">{linkName}</span>.
-            </Text>
-            <Text className="text-sm leading-6 text-black">
-              You can get the detailed engagement insights like time-spent per
-              page and total duration for this document on Papermark.
-            </Text>
-            <Section className="my-8 text-center">
-              <Button
-                className="rounded bg-black text-center text-xs font-semibold text-white no-underline"
-                href={`https://app.papermark.com/documents/${documentId}`}
-                style={{ padding: "12px 20px" }}
-              >
-                See my document insights
-              </Button>
-            </Section>
-            <Footer
-              footerText={
-                <>
-                  If you have any feedback or questions about this email, simply
-                  reply to it. I&apos;d love to hear from you!
-                  <br />
-                  <br />
-                  To stop email notifications for this link, edit the link and
-                  uncheck &quot;Receive email notification&quot;.
-                </>
-              }
-            />
-          </Container>
-        </Body>
-      </Tailwind>
-    </Html>
+    <EmailLayout
+      preview={`${who} viewed ${documentName}`}
+      eyebrow="New visit"
+      title={`${who} opened ${documentName}`}
+      footer={
+        <>
+          You receive this e-mail because notifications are on for the link
+          &ldquo;{linkName}&rdquo;. Turn them off in the link settings.
+        </>
+      }
+    >
+      <EmailText>
+        The document was opened through one of your shared links. Time spent
+        on each page is available in the document&apos;s analytics.
+      </EmailText>
+      <EmailFacts
+        rows={[
+          ["Visitor", who],
+          ["Document", documentName],
+          ["Link", linkName],
+          ...(locationString ? ([["Location", locationString]] as [string, string][]) : []),
+        ]}
+      />
+      <EmailButton href={appLink(`/documents/${documentId}`)}>
+        Open document analytics
+      </EmailButton>
+    </EmailLayout>
   );
 }

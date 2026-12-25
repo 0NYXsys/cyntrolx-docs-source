@@ -191,7 +191,7 @@ export function EditDocumentNameModal({
     const trimmedName = name.trim();
     const validation = editDocumentNameSchema.safeParse({ name: trimmedName });
     if (!validation.success) {
-      return toast.error(validation.error.errors[0].message);
+      return toast.error(validation.error.issues[0].message);
     }
 
     setLoading(true);

@@ -1,34 +1,26 @@
+import { geoFromHeaders } from "@/cx/analytics/geo";
+
 import { Geo } from "../types";
+
+// Modified for CyntrolX Docs (2026-11-14): geography comes only from headers
+// set by the operator's own proxy; there is no placeholder location.
 
 export function getGeoData(headers: {
   [key: string]: string | string[] | undefined;
 }): Geo {
-  return {
-    city: Array.isArray(headers["x-vercel-ip-city"])
-      ? headers["x-vercel-ip-city"][0]
-      : headers["x-vercel-ip-city"],
-    region: Array.isArray(headers["x-vercel-ip-region"])
-      ? headers["x-vercel-ip-region"][0]
-      : headers["x-vercel-ip-region"],
-    country: Array.isArray(headers["x-vercel-ip-country"])
-      ? headers["x-vercel-ip-country"][0]
-      : headers["x-vercel-ip-country"],
-    latitude: Array.isArray(headers["x-vercel-ip-latitude"])
-      ? headers["x-vercel-ip-latitude"][0]
-      : headers["x-vercel-ip-latitude"],
-    longitude: Array.isArray(headers["x-vercel-ip-longitude"])
-      ? headers["x-vercel-ip-longitude"][0]
-      : headers["x-vercel-ip-longitude"],
-  };
+  return geoFromHeaders(headers);
 }
 
-export const LOCALHOST_GEO_DATA = {
-  continent: "Europe",
-  city: "Munich",
-  region: "BY",
-  country: "DE",
-  latitude: "48.1371",
-  longitude: "11.5761",
-};
+export const UNKNOWN_GEO_DATA: {
+  continent?: string;
+  city?: string;
+  region?: string;
+  country?: string;
+  latitude?: string;
+  longitude?: string;
+} = {};
+
+/** @deprecated kept for call-site compatibility; carries no location. */
+export const LOCALHOST_GEO_DATA = UNKNOWN_GEO_DATA;
 
 export const LOCALHOST_IP = "127.0.0.1";

@@ -26,7 +26,6 @@ export default function DataroomUsersPage() {
               linkText="Learn more"
               content="Track who has accessed your data room."
               key="visitors"
-              link="https://www.papermark.com/help/article/viewer-analytics"
             >
               <CircleHelpIcon className="h-4 w-4 shrink-0 text-muted-foreground hover:text-foreground" />
             </BadgeTooltip>

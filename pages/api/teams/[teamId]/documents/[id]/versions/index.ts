@@ -1,22 +1,19 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
-import type { convertFilesToPdfTask } from "@/ee/features/conversions/lib/trigger/convert-files";
+import { isTeamPausedById } from "@/cx/plan";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
-import { tasks } from "@trigger.dev/sdk";
+import { tasks } from "@/cx/jobs";
 import { getServerSession } from "next-auth/next";
 
 import { hashToken } from "@/lib/api/auth/token";
 import { enforceDocumentMemberScope } from "@/lib/api/rbac/guard";
 import { getFeatureFlags } from "@/lib/featureFlags";
 import prisma from "@/lib/prisma";
-import { processVideo } from "@/lib/trigger/optimize-video-files";
 import { convertPdfToImageRoute } from "@/lib/trigger/pdf-to-image-route";
 import { CustomUser } from "@/lib/types";
 import { log } from "@/lib/utils";
 import { isMarkdownFile } from "@/lib/utils/get-content-type";
 import { conversionQueueName } from "@/lib/utils/trigger-utils";
-import { videoProcessingMode } from "@/lib/video/processing-plan";
 import { documentUploadSchema } from "@/lib/zod/url-validation";
 
 export default async function handle(
@@ -73,12 +70,12 @@ export default async function handle(
 
     if (!validationResult.success) {
       log({
-        message: `Document version validation failed for documentId: ${documentId}, teamId: ${teamId}. Errors: ${JSON.stringify(validationResult.error.errors)}`,
+        message: `Document version validation failed for documentId: ${documentId}, teamId: ${teamId}. Errors: ${JSON.stringify(validationResult.error.issues)}`,
         type: "error",
       });
       return res.status(400).json({
         error: "Invalid document version data",
-        details: validationResult.error.errors,
+        details: validationResult.error.issues,
       });
     }
 
@@ -177,49 +174,13 @@ export default async function handle(
 
       const isMarkdown = isMarkdownFile({ name: url, contentType });
 
-      if (
-        (type === "docs" || type === "slides") &&
-        !isDownloadOnlyByExtension &&
-        !isMarkdown
-      ) {
-        await tasks.trigger<typeof convertFilesToPdfTask>(
-          "convert-files-to-pdf",
-          {
-            documentVersionId: version.id,
-            teamId,
-            documentId,
-          },
-          {
-            idempotencyKey: `${teamId}-${version.id}-docs`,
-            tags: [
-              `team_${teamId}`,
-              `document_${documentId}`,
-              `version:${version.id}`,
-            ],
-            queue: conversionQueueName(team.plan),
-            concurrencyKey: teamId,
-          },
-        );
-      }
-
-      const videoMode = videoProcessingMode({ type, contentType });
-      if (videoMode) {
-        await processVideo.trigger(
-          {
-            documentVersionId: version.id,
-            mode: videoMode,
-          },
-          {
-            idempotencyKey: `${teamId}-${version.id}-${videoMode}`,
-            tags: [
-              `team_${teamId}`,
-              `document_${documentId}`,
-              `version:${version.id}`,
-            ],
-            queue: conversionQueueName(team.plan),
-            concurrencyKey: teamId,
-          },
-        );
+      // CyntrolX Docs: no Office conversion or video transcoding in this
+      // build; such versions are served as uploaded.
+      if (type === "docs" || type === "slides") {
+        await prisma.document.update({
+          where: { id: documentId },
+          data: { downloadOnly: true },
+        });
       }
 
       // trigger document uploaded event to trigger convert-pdf-to-image job

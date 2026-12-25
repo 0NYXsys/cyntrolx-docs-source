@@ -2,7 +2,7 @@ import { NextApiRequest } from "next";
 import { cookies } from "next/headers";
 import { NextRequest } from "next/server";
 
-import { ipAddress } from "@vercel/functions";
+
 import { parse } from "cookie";
 import crypto from "crypto";
 import { z } from "zod";
@@ -141,7 +141,7 @@ async function verifyDataroomSession(
 ): Promise<DataroomSession | null> {
   if (!dataroomId) return null;
 
-  const sessionToken = cookies().get(`pm_drs_${linkId}`)?.value;
+  const sessionToken = (await cookies()).get(`pm_drs_${linkId}`)?.value;
   if (!sessionToken) return null;
 
   const session = await redis.get(`dataroom_session:${sessionToken}`);
@@ -165,7 +165,7 @@ async function verifyDataroomSession(
         return null;
       }
     } else {
-      const ipAddressValue = normalizeIp(ipAddress(request) ?? LOCALHOST_IP);
+      const ipAddressValue = normalizeIp(getIpAddress(request.headers));
       if (ipAddressValue !== sessionData.ipAddress) {
         await redis.del(`dataroom_session:${sessionToken}`);
         return null;

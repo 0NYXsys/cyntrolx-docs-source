@@ -4,24 +4,14 @@ import { useEffect, useMemo, useState } from "react";
 import React from "react";
 
 import { usePendingUploads } from "@/context/pending-uploads-context";
-import { ViewerChatPanel } from "@/ee/features/ai/components/viewer-chat-panel";
-import {
-  ViewerChatLayout,
-  ViewerChatProvider,
-} from "@/ee/features/ai/components/viewer-chat-provider";
-import { ViewerChatToggle } from "@/ee/features/ai/components/viewer-chat-toggle";
 import {
   type DataroomCardLayout,
   type DataroomViewerHeaderStyle,
   asDataroomCardLayout,
   asDataroomViewerHeaderStyle,
-} from "@/ee/features/branding/lib/dataroom-viewer-layout";
-import {
-  ConversationSidebarLayout,
-  ConversationSidebarProvider,
-} from "@/ee/features/conversations/components/viewer/conversation-sidebar-provider";
-import { RequestListButton } from "@/ee/features/request-lists/components/viewer/request-list-button";
-import { useViewerRequestList } from "@/ee/features/request-lists/lib/swr/use-viewer-request-list";
+} from "@/cx/branding";
+
+import { SourceLink } from "@/components/shared/source-link";
 import {
   DataroomBrand,
   DataroomFolder,
@@ -216,11 +206,13 @@ export default function DataroomViewer({
   dataroomIndexEnabled?: boolean;
   showPoweredByBanner?: boolean;
 }) {
-  const { documents, folders, allowBulkDownload } = dataroom as {
+  const { documents, folders } = dataroom as {
     documents: DataroomDocument[];
     folders: DataroomFolder[];
-    allowBulkDownload: boolean;
   };
+  // CyntrolX Docs: zip downloads of a whole room or folder are not part of
+  // this build; visitors download documents one by one.
+  const allowBulkDownload = false;
 
   const router = useRouter();
   const { t } = useTranslation("dataroom");
@@ -607,7 +599,7 @@ export default function DataroomViewer({
         isPreview={!!isPreview}
         linkId={linkId}
         viewId={viewId}
-        allowDownload={item.allowDownload}
+        allowDownload={false}
         dataroomIndexEnabled={dataroomIndexEnabled}
         showLastUpdated={dataroom?.showLastUpdated ?? true}
         layout={cardLayout}
@@ -660,15 +652,7 @@ export default function DataroomViewer({
   const viewerThemedTriggerClass =
     "border-[var(--viewer-control-border)] bg-[var(--viewer-control-bg)] text-[var(--viewer-text)] hover:bg-[var(--viewer-panel-bg-hover)] hover:text-[var(--viewer-text)]";
 
-  // Whether to show the Request List trigger button in the toolbar (next to
-  // Add document / Search / Introduction). Shares its detection request with
-  // the nav's sheet via SWR dedup.
-  const { enabled: requestListEnabled } = useViewerRequestList({
-    linkId,
-    dataroomId: dataroom?.id,
-    viewerId,
-    isPreview,
-  });
+  const requestListEnabled = false;
   const mobileTreeTheme = useMemo(
     () => ({
       ...viewerSurfaceTheme,
@@ -678,27 +662,9 @@ export default function DataroomViewer({
     [viewerSurfaceTheme],
   );
 
-  // Prepare documents for chat context
-  const documentsForChat = documents.map((doc) => ({
-    dataroomDocumentId: doc.dataroomDocumentId,
-    id: doc.id,
-    name: doc.name,
-    folderId: doc.folderId,
-  }));
-
   return (
     <IntroductionProvider dataroom={dataroom} viewerId={viewerId}>
-      <ConversationSidebarProvider>
-        <ViewerChatProvider
-          enabled={viewData.agentsEnabled}
-          dataroomId={dataroom?.id}
-          dataroomName={viewData.dataroomName}
-          linkId={linkId}
-          viewId={viewId}
-          viewerId={viewerId}
-          documents={documentsForChat}
-          folders={folders}
-        >
+      <>
           <DataroomNav
             brand={brand}
             linkId={linkId}
@@ -710,7 +676,7 @@ export default function DataroomViewer({
             dataroomId={dataroom?.id}
             viewerId={viewerId}
             viewerEmail={viewerEmail}
-            conversationsEnabled={viewData.conversationsEnabled}
+            conversationsEnabled={false}
             isTeamMember={viewData.isTeamMember}
             topBarBreadcrumb={isModernLayout ? toolbarBreadcrumbEl : undefined}
             topBarSearch={
@@ -756,9 +722,6 @@ export default function DataroomViewer({
                         triggerClassName={viewerThemedTriggerClass}
                       />
                     )}
-                  {requestListEnabled && (
-                    <RequestListButton className={viewerThemedTriggerClass} />
-                  )}
                 </>
               ) : undefined
             }
@@ -769,8 +732,8 @@ export default function DataroomViewer({
             }
           />
           <ViewerSurfaceThemeProvider value={viewerSurfaceTheme}>
-            <ViewerChatLayout>
-              <ConversationSidebarLayout>
+            <>
+              <>
                 <div
                   className="relative flex flex-1 flex-col bg-white dark:bg-black"
                   style={
@@ -984,11 +947,6 @@ export default function DataroomViewer({
                                         }
                                       />
                                     )}
-                                  {requestListEnabled && (
-                                    <RequestListButton
-                                      className={viewerThemedTriggerClass}
-                                    />
-                                  )}
                                   {isNotionLayout ? (
                                     <DataroomTrailingActions
                                       variant="onLight"
@@ -1002,9 +960,7 @@ export default function DataroomViewer({
                                           (brand as any)?.accentButtonColor ??
                                           null,
                                       }}
-                                      conversationsEnabled={
-                                        viewData?.conversationsEnabled
-                                      }
+                                      conversationsEnabled={false}
                                       allowDownload={allowDownload}
                                       allowBulkDownload={allowBulkDownload}
                                       viewerEmail={viewerEmail}
@@ -1261,32 +1217,26 @@ export default function DataroomViewer({
                               &copy; {new Date().getFullYear()}
                               {dataroom?.name ? ` ${dataroom.name}` : ""}
                             </span>
-                            <a
-                              href={`https://www.papermark.com?utm_campaign=poweredby&utm_medium=poweredby&utm_source=papermark-${linkId}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="whitespace-nowrap transition-colors hover:text-[var(--viewer-text)]"
-                            >
-                              {t("shell.secureFooter", "Secured by")}{" "}
-                              <span className="font-semibold tracking-tight">
-                                Papermark
+                            <span className="flex items-center gap-3 whitespace-nowrap">
+                              <span>
+                                {t("shell.secureFooter", "Secured by")}{" "}
+                                <span className="font-semibold">
+                                  CyntrolX Docs
+                                </span>
                               </span>
-                            </a>
+                              <SourceLink className="text-[var(--viewer-subtle-text)]" />
+                            </span>
                           </div>
                         </div>
                       </footer>
                     ) : null}
                   </div>
                 </div>
-              </ConversationSidebarLayout>
-            </ViewerChatLayout>
+              </>
+            </>
           </ViewerSurfaceThemeProvider>
 
-          {/* AI Chat Components */}
-          <ViewerChatPanel />
-          <ViewerChatToggle />
-        </ViewerChatProvider>
-      </ConversationSidebarProvider>
+      </>
     </IntroductionProvider>
   );
 }

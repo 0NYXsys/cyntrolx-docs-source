@@ -1,4 +1,4 @@
-import { logger, task } from "@trigger.dev/sdk";
+import { logger, task } from "@/cx/jobs";
 
 import { dispatchNotification } from "@/lib/notifications/dispatch";
 import prisma from "@/lib/prisma";

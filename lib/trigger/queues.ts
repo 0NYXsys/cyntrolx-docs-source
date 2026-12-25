@@ -1,4 +1,4 @@
-import { queue } from "@trigger.dev/sdk";
+import { queue } from "@/cx/jobs";
 
 import type { BasePlan } from "../swr/use-billing";
 

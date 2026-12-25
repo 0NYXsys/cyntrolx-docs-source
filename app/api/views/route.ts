@@ -1,7 +1,11 @@
+import {
+  readJsonBody,
+  requestBodyErrorResponse,
+} from "@/cx/request-limits";
 import { NextRequest, NextResponse } from "next/server";
 
-import { reportDeniedAccessAttempt } from "@/ee/features/access-notifications";
-import { ipAddress, waitUntil } from "@vercel/functions";
+import { waitUntil } from "@/cx/background";
+import { getIpAddress } from "@/lib/utils/ip";
 import { getServerSession } from "next-auth";
 
 import { hashToken } from "@/lib/api/auth/token";
@@ -19,11 +23,9 @@ import { PreviewSession } from "@/lib/auth/preview-auth";
 import { isEmbeddableUrl } from "@/lib/edge-config/embeddable-domains";
 import { sendOtpVerificationEmail } from "@/lib/emails/send-email-otp-verification";
 import { getFeatureFlags } from "@/lib/featureFlags";
-import { getAdvancedExcelFileUrl } from "@/lib/files/advanced-excel-url";
 import { getFile } from "@/lib/files/get-file";
 import { signPageLinks } from "@/lib/files/sign-page-links";
 import { newId } from "@/lib/id-helper";
-import { notifyDocumentView } from "@/lib/integrations/slack/events";
 import prisma from "@/lib/prisma";
 import { ratelimit } from "@/lib/redis";
 import { parseSheet } from "@/lib/sheet";
@@ -50,9 +52,14 @@ import { checkViewerEmailAccess } from "@/lib/utils/global-block-list";
 import { resolveHtmlContentForRender } from "@/lib/utils/html-document";
 import { validateEmail } from "@/lib/utils/validate-email";
 
+// No Next.js data cache for fetch() here (CVE-2026-64647, CVE-2026-64648,
+// GHSA-pc58-hwjq-p385; see docs/SECURITY-ADVISORIES.md).
+export const fetchCache = "force-no-store";
+
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    // At most 1 MB (cx/request-limits.ts); route handlers have no default limit.
+    const body: any = await readJsonBody(request);
 
     // POST /api/views
     const {
@@ -91,11 +98,6 @@ export async function POST(request: NextRequest) {
     // Add customFields to the data extraction
     const { customFields } = data as {
       customFields?: { [key: string]: string };
-    };
-
-    // INFO: for using the advanced excel viewer
-    const { useAdvancedExcelViewer } = data as {
-      useAdvancedExcelViewer: boolean;
     };
 
     // previewToken is used to determine if the view is a preview and therefore should not be recorded
@@ -431,13 +433,6 @@ export async function POST(request: NextRequest) {
           );
         }
 
-        waitUntil(
-          reportDeniedAccessAttempt(
-            link,
-            effectiveEmail ?? "",
-            emailAccess.reason,
-          ),
-        );
 
         return NextResponse.json(
           {
@@ -454,7 +449,7 @@ export async function POST(request: NextRequest) {
       // 1) email verification is required and
       // 2) code is not provided or token not provided
       if (link.emailAuthenticated && !code && !token) {
-        const ipAddressValue = ipAddress(request);
+        const ipAddressValue = getIpAddress(request.headers);
 
         // Rate limit per email/link combination (1 per 30 seconds) to prevent OTP flooding
         const { success: emailLimitSuccess } = await ratelimit(1, "30 s").limit(
@@ -515,7 +510,7 @@ export async function POST(request: NextRequest) {
       }
 
       if (link.emailAuthenticated && code) {
-        const ipAddressValue = ipAddress(request);
+        const ipAddressValue = getIpAddress(request.headers);
         const { success } = await ratelimit(10, "1 m").limit(
           `verify-otp:${ipAddressValue}`,
         );
@@ -584,7 +579,7 @@ export async function POST(request: NextRequest) {
       }
 
       if (link.emailAuthenticated && token) {
-        const ipAddressValue = ipAddress(request);
+        const ipAddressValue = getIpAddress(request.headers);
         const { success } = await ratelimit(10, "1 m").limit(
           `verify-email:${ipAddressValue}`,
         );
@@ -856,20 +851,17 @@ export async function POST(request: NextRequest) {
         }
 
         if (documentVersion.type === "sheet") {
-          if (useAdvancedExcelViewer) {
-            documentVersion.file = await getAdvancedExcelFileUrl({
-              file: documentVersion.file,
-              storageType: documentVersion.storageType,
-            });
-          } else {
-            const fileUrl = await getFile({
-              data: documentVersion.file,
-              type: documentVersion.storageType,
-            });
+          // Modified for CyntrolX Docs (2026-11-14): there is no advanced Excel
+          // viewer. Upstream handed a signed file URL to Microsoft Office Online,
+          // which fetched the workbook from its own servers; sheets are now always
+          // parsed here and rendered in the browser.
+          const fileUrl = await getFile({
+            data: documentVersion.file,
+            type: documentVersion.storageType,
+          });
 
-            const data = await parseSheet({ fileUrl });
-            sheetData = data;
-          }
+          const data = await parseSheet({ fileUrl });
+          sheetData = data;
         }
 
         if (documentVersion.type === "html") {
@@ -921,25 +913,8 @@ export async function POST(request: NextRequest) {
             isPaused,
           }),
         );
-        if (!isPreview) {
-          waitUntil(
-            notifyDocumentView({
-              teamId: link.teamId!,
-              documentId,
-              linkId,
-              viewerEmail: effectiveEmail ?? undefined,
-              viewerId: viewer?.id ?? undefined,
-              teamIsPaused: isPaused,
-            }).catch((error) => {
-              console.error("Error sending Slack notification:", error);
-            }),
-          );
-        }
       }
 
-      // Determine if AI agents should be enabled (requires both team and document level)
-      const agentsEnabled =
-        link.team?.agentsEnabled && link.document?.agentsEnabled;
 
       const isLinkType = documentVersion?.type === "link";
       const isEmbeddable = isLinkType
@@ -957,15 +932,12 @@ export async function POST(request: NextRequest) {
               documentVersion.type === "image" ||
               documentVersion.type === "zip" ||
               documentVersion.type === "video" ||
-              documentVersion.type === "link")) ||
-          (documentVersion && useAdvancedExcelViewer)
+              documentVersion.type === "link"))
             ? documentVersion.file
             : undefined,
         pages: documentPages ? documentPages : undefined,
         sheetData:
-          documentVersion &&
-          documentVersion.type === "sheet" &&
-          !useAdvancedExcelViewer
+          documentVersion && documentVersion.type === "sheet"
             ? sheetData
             : undefined,
         htmlContent:
@@ -986,20 +958,17 @@ export async function POST(request: NextRequest) {
           WatermarkConfigSchema.parse(link.watermarkConfig).text.includes(
             "{{ipAddress}}",
           )
-            ? process.env.VERCEL === "1"
-              ? ipAddress(request)
-              : LOCALHOST_IP
+            ? getIpAddress(request.headers)
             : undefined,
         verificationToken: hashedVerificationToken ?? undefined,
         ...(isTeamMember && { isTeamMember: true }),
-        ...(agentsEnabled && { agentsEnabled: true }),
         ...(isEmbeddable && { isEmbeddable: true }),
       };
 
       const response = NextResponse.json(returnObject);
 
       if (!isPreview && newView) {
-        const ipAddressValue = ipAddress(request) ?? LOCALHOST_IP;
+        const ipAddressValue = getIpAddress(request.headers);
         const userAgent = request.headers.get("user-agent") ?? "unknown";
         const fingerprint = generateSessionFingerprint(
           collectFingerprintHeaders(request.headers),
@@ -1040,6 +1009,8 @@ export async function POST(request: NextRequest) {
       );
     }
   } catch (error) {
+    const bodyError = requestBodyErrorResponse(error);
+    if (bodyError) return bodyError;
     log({
       message: `Failed to process request. \n\n ${error}`,
       type: "error",

@@ -1,21 +1,8 @@
-import { get } from "@vercel/edge-config";
+// Modified for CyntrolX Docs (2026-11-14): the block list comes from
+// BLOCKED_EMAIL_PATTERNS instead of a hosted key-value store.
+import { blockedEmailPatterns } from "@/cx/settings";
 
 export const isBlacklistedEmail = async (email: string) => {
-  if (!process.env.EDGE_CONFIG) {
-    return false;
-  }
-
-  let blacklistedEmails: string[] = [];
-  try {
-    const result = await get("emails");
-    // Make sure we only use string arrays
-    blacklistedEmails = Array.isArray(result)
-      ? result.filter((item): item is string => typeof item === "string")
-      : [];
-  } catch (e) {
-    // Already initialized as empty array
-  }
-
-  if (blacklistedEmails.length === 0) return false;
-  return new RegExp(blacklistedEmails.join("|"), "i").test(email);
+  const pattern = blockedEmailPatterns();
+  return pattern ? pattern.test(email) : false;
 };

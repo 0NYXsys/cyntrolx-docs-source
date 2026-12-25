@@ -1,8 +1,10 @@
-import { get } from "@vercel/edge-config";
 import { parsePageId } from "notion-utils";
 
 import { PapermarkApiError } from "@/lib/api/errors";
-import { isTrustedTeam } from "@/lib/edge-config/trusted-teams";
+import {
+  blockedLinkKeywords,
+  isTrustedTeam,
+} from "@/lib/edge-config/trusted-teams";
 import notion from "@/lib/notion";
 import { getNotionPageIdFromSlug } from "@/lib/notion/utils";
 import { log } from "@/lib/utils";
@@ -79,7 +81,7 @@ export async function validateExternalDocumentUrl({
       // Skip keyword check for trusted teams
       const trusted = await isTrustedTeam(teamId);
       if (!trusted) {
-        const keywords = await get("keywords");
+        const keywords = blockedLinkKeywords();
         if (Array.isArray(keywords) && keywords.length > 0) {
           const matchedKeyword = keywords.find(
             (keyword) =>

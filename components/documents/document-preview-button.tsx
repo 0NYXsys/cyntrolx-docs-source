@@ -28,7 +28,6 @@ interface DocumentPreviewButtonProps {
 export function DocumentPreviewButton({
   documentId,
   primaryVersion,
-  advancedExcelEnabled = false,
   isProcessing = false,
   variant = "ghost",
   size = "icon",
@@ -47,9 +46,6 @@ export function DocumentPreviewButton({
 
     // Support image documents
     if (primaryVersion.type === "image") return true;
-
-    // Support Excel sheets with advanced mode enabled
-    if (primaryVersion.type === "sheet" && advancedExcelEnabled) return true;
 
     return false;
   };

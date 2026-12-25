@@ -1,13 +1,14 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
-import { checkRateLimit, rateLimiters } from "@/ee/features/security";
-import { getLimits } from "@/ee/limits/server";
+import { isTeamPausedById } from "@/cx/plan";
+import { checkRateLimit, rateLimiters } from "@/cx/ratelimit";
+import { getLimits } from "@/cx/limits";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { LinkPreset } from "@prisma/client";
-import { put } from "@vercel/blob";
-import { waitUntil } from "@vercel/functions";
+import { putPublicAsset } from "@/cx/storage/assets";
+import { waitUntil } from "@/cx/background";
 import { getServerSession } from "next-auth/next";
+import { boundedArray } from "@/cx/bounded-array";
 import { z } from "zod";
 
 import prisma from "@/lib/prisma";
@@ -17,7 +18,6 @@ import {
   generateEncrpytedPassword,
   isDataUrl,
 } from "@/lib/utils";
-import { sendLinkCreatedWebhook } from "@/lib/webhook/triggers/link-created";
 
 // Reused from `pages/api/webhooks/services/[...path]/index.ts` so the CSV
 // importer accepts the same option set users already configure through the
@@ -36,15 +36,15 @@ const LinkSchema = z
     enableScreenshotProtection: z.boolean().optional(),
     enableConfidentialView: z.boolean().optional(),
     showBanner: z.boolean().optional(),
-    allowList: z.array(z.string()).optional(),
-    denyList: z.array(z.string()).optional(),
+    allowList: boundedArray(z.string(), 10_000).optional(),
+    denyList: boundedArray(z.string(), 10_000).optional(),
     presetId: z.string().optional(),
   })
   .strict();
 
 const RequestBodySchema = z
   .object({
-    links: z.array(LinkSchema).min(1).max(500),
+    links: boundedArray(LinkSchema, 500, { min: 1 }),
   })
   .strict();
 
@@ -264,21 +264,13 @@ export async function handleBulkLinkImport(
               const { buffer, filename } = convertDataUrlToBuffer(
                 preset.metaImage,
               );
-              const blob = await put(filename, buffer, {
-                access: "public",
-                addRandomSuffix: true,
-              });
-              metaImage = blob.url;
+              metaImage = await putPublicAsset(buffer);
             }
             if (preset.metaFavicon && isDataUrl(preset.metaFavicon)) {
               const { buffer, filename } = convertDataUrlToBuffer(
                 preset.metaFavicon,
               );
-              const blob = await put(filename, buffer, {
-                access: "public",
-                addRandomSuffix: true,
-              });
-              metaFavicon = blob.url;
+              metaFavicon = await putPublicAsset(buffer);
             }
           }
 
@@ -322,19 +314,9 @@ export async function handleBulkLinkImport(
         linkUrl:
           newLink.domainSlug && newLink.slug
             ? `https://${newLink.domainSlug}/${newLink.slug}`
-            : `${process.env.NEXT_PUBLIC_MARKETING_URL}/view/${newLink.id}`,
+            : `${process.env.NEXT_PUBLIC_BASE_URL}/view/${newLink.id}`,
       });
 
-      waitUntil(
-        sendLinkCreatedWebhook({
-          teamId,
-          data: {
-            link_id: newLink.id,
-            document_id: linkType === "DOCUMENT_LINK" ? targetId : null,
-            dataroom_id: linkType === "DATAROOM_LINK" ? targetId : null,
-          },
-        }),
-      );
     } catch (error) {
       console.error(`Bulk link import row ${rowNumber} failed:`, error);
       results.push({

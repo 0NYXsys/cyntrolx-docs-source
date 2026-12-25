@@ -1,21 +1,15 @@
-import type {
-  convertFilesToPdfTask,
-  convertKeynoteToPdfTask,
-} from "@/ee/features/conversions/lib/trigger/convert-files";
-import { tasks } from "@trigger.dev/sdk";
-
+// Modified for CyntrolX Docs (2026-11-14): PDF pages are rendered by the local
+// job worker. Office and Keynote conversion (an upstream enterprise service)
+// and video transcoding are not included: those files are shared as
+// downloads, and videos play from the original file. No outbound webhooks.
 import { validateExternalDocumentUrl } from "@/lib/api/documents/validate-external-url";
 import { DocumentData } from "@/lib/documents/create-document";
 import { getFeatureFlags } from "@/lib/featureFlags";
 import prisma from "@/lib/prisma";
-import { processVideo } from "@/lib/trigger/optimize-video-files";
 import { convertPdfToImageRoute } from "@/lib/trigger/pdf-to-image-route";
 import { getExtension } from "@/lib/utils";
 import { isMarkdownFile } from "@/lib/utils/get-content-type";
 import { conversionQueueName } from "@/lib/utils/trigger-utils";
-import { videoProcessingMode } from "@/lib/video/processing-plan";
-import { sendDocumentCreatedWebhook } from "@/lib/webhook/triggers/document-created";
-import { sendLinkCreatedWebhook } from "@/lib/webhook/triggers/link-created";
 
 type ProcessDocumentParams = {
   documentData: DocumentData;
@@ -46,7 +40,6 @@ export const processDocument = async ({
     supportedFileType,
     fileSize,
     numPages,
-    enableExcelAdvancedMode,
   } = documentData;
 
   // Get passed type property or alternatively, the file extension and save it as the type
@@ -87,6 +80,10 @@ export const processDocument = async ({
 
   const isMarkdown = isMarkdownFile({ name, contentType });
 
+  // Office documents, presentations and Keynote files have no converter in
+  // this build, so they are offered as downloads instead of rendered pages.
+  const needsOfficeConversion = type === "docs" || type === "slides";
+
   // determine if the document is download only
   const isDownloadOnly =
     type === "zip" ||
@@ -96,6 +93,7 @@ export const processDocument = async ({
     contentType === "text/tab-separated-values" ||
     type === "cad" ||
     isMarkdown ||
+    needsOfficeConversion ||
     isDownloadOnlyByExtension;
 
   // Save data to the database
@@ -110,7 +108,8 @@ export const processDocument = async ({
       storageType,
       ownerId: userId,
       teamId: teamId,
-      advancedExcelEnabled: enableExcelAdvancedMode,
+      // CyntrolX Docs: no Office Online viewer (see cx/settings.ts).
+      advancedExcelEnabled: false,
       downloadOnly: isDownloadOnly,
       ...(createLink && {
         links: {
@@ -142,76 +141,6 @@ export const processDocument = async ({
     },
   });
 
-  // Trigger appropriate conversion tasks based on document type
-  // Check if it's a Keynote file (slides type with Keynote content type)
-  if (
-    type === "slides" &&
-    (contentType === "application/vnd.apple.keynote" ||
-      contentType === "application/x-iwork-keynote-sffkey")
-  ) {
-    await tasks.trigger<typeof convertKeynoteToPdfTask>(
-      "convert-keynote-to-pdf",
-      {
-        documentId: document.id,
-        documentVersionId: document.versions[0].id,
-        teamId,
-      },
-      {
-        idempotencyKey: `${teamId}-${document.versions[0].id}-keynote`,
-        tags: [
-          `team_${teamId}`,
-          `document_${document.id}`,
-          `version:${document.versions[0].id}`,
-        ],
-        queue: conversionQueueName(teamPlan),
-        concurrencyKey: teamId,
-      },
-    );
-  } else if (
-    (type === "docs" || type === "slides") &&
-    !isDownloadOnlyByExtension &&
-    !isMarkdown
-  ) {
-    await tasks.trigger<typeof convertFilesToPdfTask>(
-      "convert-files-to-pdf",
-      {
-        documentId: document.id,
-        documentVersionId: document.versions[0].id,
-        teamId,
-      },
-      {
-        idempotencyKey: `${teamId}-${document.versions[0].id}-docs`,
-        tags: [
-          `team_${teamId}`,
-          `document_${document.id}`,
-          `version:${document.versions[0].id}`,
-        ],
-        queue: conversionQueueName(teamPlan),
-        concurrencyKey: teamId,
-      },
-    );
-  }
-
-  const videoMode = videoProcessingMode({ type, contentType });
-  if (videoMode) {
-    await processVideo.trigger(
-      {
-        documentVersionId: document.versions[0].id,
-        mode: videoMode,
-      },
-      {
-        idempotencyKey: `${teamId}-${document.versions[0].id}-${videoMode}`,
-        tags: [
-          `team_${teamId}`,
-          `document_${document.id}`,
-          `version:${document.versions[0].id}`,
-        ],
-        queue: conversionQueueName(teamPlan),
-        concurrencyKey: teamId,
-      },
-    );
-  }
-
   // skip triggering convert-pdf-to-image job for "notion" / "excel" documents
   if (type === "pdf") {
     await convertPdfToImageRoute.trigger(
@@ -232,41 +161,6 @@ export const processDocument = async ({
       },
     );
   }
-
-  if (type === "sheet" && enableExcelAdvancedMode) {
-    await prisma.documentVersion.update({
-      where: { id: document.versions[0].id },
-      data: { numPages: 1 },
-    });
-
-    try {
-      await fetch(
-        `${process.env.NEXTAUTH_URL}/api/revalidate?secret=${process.env.REVALIDATE_TOKEN}&documentId=${document.id}`,
-      );
-    } catch (error) {
-      console.error("Failed to revalidate document:", error);
-      // The document is still updated, so we can continue without throwing
-    }
-  }
-
-  // Send webhooks
-  await Promise.all([
-    !isExternalUpload &&
-      sendDocumentCreatedWebhook({
-        teamId,
-        data: {
-          document_id: document.id,
-        },
-      }),
-    createLink &&
-      sendLinkCreatedWebhook({
-        teamId,
-        data: {
-          document_id: document.id,
-          link_id: document.links[0].id,
-        },
-      }),
-  ]);
 
   return document;
 };

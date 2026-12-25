@@ -1,11 +1,14 @@
+// Restored from the AGPL core for CyntrolX Docs (2026-11-14) without the
+// third-party chat notification.
 import { NextApiRequest, NextApiResponse } from "next";
+
+import { internalUrl } from "@/cx/brand";
 
 import { LinkType } from "@prisma/client";
 
 import { verifyDataroomSessionInPagesRouter } from "@/lib/auth/dataroom-auth";
 import { verifyLinkSessionInPagesRouter } from "@/lib/auth/link-session";
 import { getFile } from "@/lib/files/get-file";
-import { notifyDocumentDownload } from "@/lib/integrations/slack/events";
 import prisma from "@/lib/prisma";
 import {
   buildAttachmentDispositionForName,
@@ -161,20 +164,6 @@ export default async function handle(
         data: { downloadedAt: new Date() },
       });
 
-      if (view.document?.teamId) {
-        try {
-          await notifyDocumentDownload({
-            teamId: view.document.teamId,
-            documentId: view.document.id,
-            dataroomId: undefined,
-            linkId,
-            viewerEmail: view.viewerEmail ?? undefined,
-            viewerId: undefined,
-          });
-        } catch (error) {
-          console.error("Error sending Slack notification:", error);
-        }
-      }
 
       // get the file to be downloaded, if watermark is enabled and document is not pdf, then get the pdf file, otherwise return the original file
       // if watermark is enabled and watermark config is present and document version is pdf, then get the file
@@ -213,7 +202,7 @@ export default async function handle(
         view.link.watermarkConfig
       ) {
         const response = await fetch(
-          `${process.env.NEXTAUTH_URL}/api/mupdf/annotate-document`,
+          `${internalUrl()}/api/mupdf/annotate-document`,
           {
             method: "POST",
             headers: {

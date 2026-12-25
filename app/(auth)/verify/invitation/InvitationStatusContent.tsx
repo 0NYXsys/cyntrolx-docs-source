@@ -30,14 +30,14 @@ export default function InvitationStatusContent({
   return (
     <div className="flex flex-col items-center space-y-6">
       <div className="w-full text-center">
-        <h3 className="text-2xl font-bold text-gray-800">{config.title}</h3>
-        <p className="mx-auto mt-2 max-w-xs whitespace-pre-line break-words text-sm text-gray-600">
+        <h3 className="text-2xl font-bold text-foreground">{config.title}</h3>
+        <p className="mx-auto mt-2 max-w-xs whitespace-pre-line break-words text-sm text-muted-foreground">
           {config.message}
         </p>
       </div>
       <div className="w-full space-y-4">
-        <h4 className="text-center text-sm font-medium text-gray-800">
-          Create your own Papermark account
+        <h4 className="text-center text-sm font-medium text-foreground">
+          Sign in to CyntrolX Docs
         </h4>
         <div className="space-y-3">
           <Link href="/login" className="block w-full">

@@ -1,5 +1,6 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
+import { boundedArray } from "@/cx/bounded-array";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 import { z } from "zod";
@@ -9,17 +10,20 @@ import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
 import { log } from "@/lib/utils";
 
+// More than any document has pages; bounds the array before zod walks it.
+const MAX_ANNOTATION_PAGES = 10_000;
+
 const updateAnnotationSchema = z.object({
   title: z
     .string()
     .min(1, "Title is required")
     .max(100, "Title must be less than 100 characters")
     .optional(),
-  content: z.record(z.any()).optional(), // Rich text content as JSON
-  pages: z
-    .array(z.number().min(1))
-    .min(1, "At least one page must be selected")
-    .optional(),
+  content: z.record(z.string(), z.any()).optional(), // Rich text content as JSON
+  pages: boundedArray(z.number().min(1), MAX_ANNOTATION_PAGES, {
+    min: 1,
+    minMessage: "At least one page must be selected",
+  }).optional(),
   isVisible: z.boolean().optional(),
 });
 
@@ -136,7 +140,7 @@ export default async function handle(
     if (error instanceof z.ZodError) {
       return res.status(400).json({
         error: "Invalid input",
-        details: error.errors,
+        details: error.issues,
       });
     }
 

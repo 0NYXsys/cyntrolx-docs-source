@@ -4,7 +4,7 @@ import React from "react";
 
 import { Download, MoreVerticalIcon } from "lucide-react";
 
-import { type DataroomCardLayout } from "@/ee/features/branding/lib/dataroom-viewer-layout";
+import { type DataroomCardLayout } from "@/cx/branding";
 import { useTheme } from "next-themes";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";

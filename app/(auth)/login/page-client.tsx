@@ -1,298 +1,288 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+// Rewritten for CyntrolX Docs (2026-11-14): sign-in is delegated to the
+// organisation's identity provider (OpenID Connect). There are no passwords,
+// magic links, social logins or passkeys.
+//
+// Changed 2026-11-16: when OIDC is the only sign-in method, /login hands the
+// browser to the provider by itself behind the "Redirecting to CyntrolX…"
+// screen, shown for at least MIN_SCREEN_MS. The form below is shown instead
+// for ?error=, after sign-out, when the browser comes back to this page, when
+// the loop guard trips (LOOP_LIMIT hand-offs in LOOP_WINDOW_MS) and when the
+// hand-off cannot start.
+import { useSearchParams } from "next/navigation";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { SSOLogin } from "@/ee/features/security/sso";
-import { signInWithPasskey } from "@teamhanko/passkeys-next-auth-provider/client";
-import { AlertCircle } from "lucide-react";
-import { signIn } from "next-auth/react";
-import { toast } from "sonner";
-import { z } from "zod";
+import {
+  type AuthorizeResult,
+  HAND_OFF_TIMEOUT_MS,
+  MIN_SCREEN_MS,
+  clearSignedOut,
+  isMarkedSignedOut,
+  isSignedOutReturn,
+  loopGuardAllows,
+  recordAutoRedirect,
+  requestAuthorizeUrl,
+  usableSessionStorage,
+  withJourneyStart,
+} from "@/cx/auth/auto-sign-in";
+import { ArrowLeftIcon, LockIcon } from "lucide-react";
+import { signIn, useSession } from "next-auth/react";
 
-import { cn } from "@/lib/utils";
-
-import { LastUsed, useLastUsed } from "@/components/hooks/useLastUsed";
-import Google from "@/components/shared/icons/google";
-import LinkedIn from "@/components/shared/icons/linkedin";
-import Passkey from "@/components/shared/icons/passkey";
-import { LogoCloud } from "@/components/shared/logo-cloud";
+import { ProductWordmark } from "@/components/shared/product-wordmark";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 
-export default function Login() {
-  const router = useRouter();
+import { LoginIllustration } from "./login-illustration";
+import { RedirectScreen } from "./redirect-screen";
+import { FOCUS_RING, TrustLinks } from "./trust-links";
+
+const ERRORS: Record<string, string> = {
+  NoTenant:
+    "Your identity provider did not say which organisation you belong to. Ask your administrator to add the tenant claim to your account.",
+  AccessDenied:
+    "Your identity provider did not allow this sign-in, or your e-mail address is not verified.",
+  RateLimited:
+    "Too many sign-in attempts from this network. Wait a few minutes and try again.",
+  OAuthSignin:
+    "The identity provider could not be reached. Try again in a moment.",
+  OAuthCallback:
+    "The identity provider returned an invalid response. Try again.",
+  Callback: "Sign-in could not be completed. Try again.",
+  SessionRequired: "Sign in to continue.",
+  Configuration:
+    "Sign-in is misconfigured on this server. Contact your administrator.",
+};
+
+function safeNext(value: string | null | undefined): string {
+  if (!value || !value.startsWith("/") || value.startsWith("//")) {
+    return "/dashboard";
+  }
+  return value;
+}
+
+type Notice = { tone: "info" | "error"; text: string };
+type View = { kind: "redirect" } | { kind: "form"; notice: Notice | null };
+
+const SIGNED_OUT: Notice = { tone: "info", text: "You are signed out." };
+const LOOP_STOPPED: Notice = {
+  tone: "info",
+  text: "Automatic sign-in did not complete. Continue to try again.",
+};
+
+function handOffFailed(code: string | null): Notice {
+  return {
+    tone: "error",
+    text:
+      (code && ERRORS[code]) ||
+      "Automatic sign-in could not start. Continue to try again.",
+  };
+}
+
+/** True when this document was reached with the browser's back or forward button. */
+function cameBackToThisPage(): boolean {
+  try {
+    const nav = performance.getEntriesByType("navigation")[0] as
+      | PerformanceNavigationTiming
+      | undefined;
+    return nav?.type === "back_forward";
+  } catch {
+    return false;
+  }
+}
+
+export default function Login({
+  providerName,
+  host,
+  autoRedirect,
+}: {
+  providerName: string | null;
+  host: string;
+  /** OIDC is the only sign-in method, so /login may hand off by itself. */
+  autoRedirect: boolean;
+}) {
   const searchParams = useSearchParams();
-  const next = searchParams?.get("next") ?? undefined;
-  const authError = searchParams?.get("error");
-  const isSSORequired = authError === "require-saml-sso";
-
-  const [lastUsed, setLastUsed] = useLastUsed();
-  const authMethods = ["google", "email", "linkedin", "passkey"] as const;
-  type AuthMethod = (typeof authMethods)[number];
-  const [clickedMethod, setClickedMethod] = useState<AuthMethod | undefined>(
-    undefined,
+  const next = safeNext(searchParams?.get("next"));
+  const errorCode = searchParams?.get("error") ?? null;
+  const errorMessage = errorCode
+    ? (ERRORS[errorCode] ?? "Sign-in failed. Try again.")
+    : null;
+  const signedOutReturn = searchParams
+    ? isSignedOutReturn(searchParams)
+    : false;
+  const [pending, setPending] = useState(false);
+  const { status: sessionStatus } = useSession();
+  // What the server can decide is decided on the first render, so the screen
+  // is in the HTML; what only the browser knows is checked after mounting.
+  const [view, setView] = useState<View>(() =>
+    autoRedirect && providerName && !errorCode && !signedOutReturn
+      ? { kind: "redirect" }
+      : { kind: "form", notice: signedOutReturn ? SIGNED_OUT : null },
   );
-  const [email, setEmail] = useState<string>("");
-  const [emailButtonText, setEmailButtonText] = useState<string>(
-    "Continue with Email",
-  );
+  // Kept across React's development double-mount: one journey start, one
+  // sign-in request (a second one would replace the state and PKCE cookies).
+  const journey = useRef<{
+    startedAt: number;
+    mountedAt: number;
+    request?: Promise<AuthorizeResult>;
+  } | null>(null);
 
-  const emailSchema = z
-    .string()
-    .trim()
-    .toLowerCase()
-    .min(3, { message: "Please enter a valid email." })
-    .email({ message: "Please enter a valid email." });
+  useEffect(() => {
+    if (view.kind !== "redirect") return;
+    const storage = usableSessionStorage();
+    if (!storage || cameBackToThisPage()) {
+      setView({ kind: "form", notice: null });
+      return;
+    }
+    if (isMarkedSignedOut(storage)) {
+      setView({ kind: "form", notice: SIGNED_OUT });
+      return;
+    }
+    if (!loopGuardAllows(storage, Date.now())) {
+      setView({ kind: "form", notice: LOOP_STOPPED });
+      return;
+    }
+    journey.current ??= { startedAt: Date.now(), mountedAt: performance.now() };
+    // The session request SessionProvider makes on mount answers with the
+    // default callback-URL cookie; started before it settles, the sign-in
+    // request's cookie (the `next` destination) could be overwritten by it.
+    if (sessionStatus === "loading") return;
+    const j = journey.current;
+    j.request ??= requestAuthorizeUrl(next, { origin: window.location.origin });
+    const { startedAt, mountedAt, request } = j;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    void request.then((result) => {
+      if (cancelled) return;
+      if (!result.ok) {
+        setView({ kind: "form", notice: handOffFailed(result.error) });
+        return;
+      }
+      const wait = Math.max(0, MIN_SCREEN_MS - (performance.now() - mountedAt));
+      timer = setTimeout(() => {
+        if (cancelled) return;
+        recordAutoRedirect(storage, Date.now());
+        window.location.assign(withJourneyStart(result.url, startedAt));
+      }, wait);
+    });
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [view.kind, next, sessionStatus]);
 
-  const emailValidation = emailSchema.safeParse(email);
+  // Whatever stalls (the session request, the provider's discovery document),
+  // the screen does not spin forever.
+  useEffect(() => {
+    if (view.kind !== "redirect") return;
+    const stalled = setTimeout(
+      () => setView({ kind: "form", notice: handOffFailed(null) }),
+      HAND_OFF_TIMEOUT_MS,
+    );
+    return () => clearTimeout(stalled);
+  }, [view.kind]);
+
+  // Restored from the back/forward cache after the hand-off: the screen would
+  // spin forever, so show the form.
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        setView((v) =>
+          v.kind === "redirect" ? { kind: "form", notice: null } : v,
+        );
+      }
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
+  if (view.kind === "redirect") return <RedirectScreen />;
+  const notice = errorMessage ? null : view.notice;
 
   return (
-    <div className="flex h-screen w-full flex-wrap">
-      {/* Left part */}
-      <div className="flex w-full justify-center bg-white md:w-[55%] lg:w-[55%]">
-        <div className="z-10 mx-5 mt-0 h-fit w-full max-w-md overflow-hidden sm:mx-0 sm:mt-[calc(0.5vh)] md:mt-[calc(1vh)]">
-          <div className="items-left flex flex-col space-y-3 px-4 py-6 pt-5 sm:px-12 sm:pt-6">
-            <Link href="https://www.papermark.com" target="_blank">
-              <img
-                src="/_static/papermark-logo.svg"
-                alt="Papermark Logo"
-                className="mb-24 h-7 w-auto self-start sm:mb-20"
-              />
-            </Link>
-            <Link href="/">
-              <span className="text-balance text-3xl font-semibold text-gray-900">
-                Welcome to Papermark
-              </span>
-            </Link>
-            <h3 className="text-balance text-sm text-gray-800">
-              Share documents. Not attachments.
-            </h3>
-          </div>
-          {isSSORequired && (
-            <div className="mx-4 mb-2 flex items-start gap-3 rounded-[4px] border border-orange-200 bg-orange-50 px-4 py-3 sm:mx-12">
-              <AlertCircle className="mt-0.5 h-5 w-5 flex-shrink-0 text-orange-600" />
-              <div>
-                <p className="text-sm font-medium text-orange-900">
-                  Your organization requires SSO login
-                </p>
-                <p className="mt-1 text-sm text-orange-700">
-                  Please use the <strong>SAML SSO</strong> option below to sign
-                  in with your company&apos;s identity provider.
-                </p>
-              </div>
-            </div>
-          )}
-          <form
-            className="flex flex-col gap-4 px-4 pt-4 sm:px-12"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!emailValidation.success) {
-                toast.error(emailValidation.error.errors[0].message);
-                return;
-              }
-
-              setClickedMethod("email");
-              signIn("email", {
-                email: emailValidation.data,
-                redirect: false,
-                ...(next && next.length > 0 ? { callbackUrl: next } : {}),
-              }).then((res) => {
-                if (res?.ok && !res?.error) {
-                  setLastUsed("credentials");
-                  // Store email in sessionStorage for the verification page
-                  try {
-                    sessionStorage.setItem(
-                      "pendingVerificationEmail",
-                      emailValidation.data,
-                    );
-                  } catch {
-                    // sessionStorage not available, verification page will show email input
-                  }
-                  router.push("/auth/email");
-                } else {
-                  setEmailButtonText("Error sending email - try again?");
-                  toast.error("Error sending email - try again?");
-                  setClickedMethod(undefined);
-                }
-              });
-            }}
+    <div className="grid min-h-screen w-full bg-background text-foreground lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+      <div className="flex flex-col items-center px-4 py-6 sm:items-start sm:px-14 sm:py-7">
+        <header className="flex w-full max-w-[407px] items-center justify-between gap-4">
+          <ProductWordmark />
+          <a
+            href="https://cyntrolx.com"
+            className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-[6px] border border-[#191724]/25 px-3.5 text-[13px] font-medium text-foreground transition-colors hover:bg-foreground/5 dark:border-white/[0.18] ${FOCUS_RING}`}
           >
-            <Label className="sr-only" htmlFor="email">
-              Email
-            </Label>
-            <Input
-              id="email"
-              placeholder="name@example.com"
-              type="email"
-              autoCapitalize="none"
-              autoComplete="email"
-              autoCorrect="off"
-              disabled={clickedMethod === "email"}
-              // pattern={patternSimpleEmailRegex}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className={cn(
-                "flex h-10 w-full rounded-[4px] border-0 bg-background bg-white px-3 py-2 text-sm text-gray-900 ring-1 ring-gray-200 transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white",
-                email.length > 0 && !emailValidation.success
-                  ? "ring-red-500"
-                  : "ring-gray-200",
-              )}
-            />
-            <div className="relative">
-              <Button
-                type="submit"
-                loading={clickedMethod === "email"}
-                disabled={!emailValidation.success || !!clickedMethod}
-                className={cn(
-                  "focus:shadow-outline w-full transform rounded-[4px] px-4 py-2 text-white transition-colors duration-300 ease-in-out focus:outline-none disabled:opacity-100",
-                  "bg-black hover:bg-gray-900",
-                )}
-              >
-                {emailButtonText}
-              </Button>
-              {lastUsed === "credentials" && <LastUsed />}
-            </div>
-          </form>
-          <p className="py-4 text-center">or</p>
-          <div className="flex flex-col space-y-2 px-4 sm:px-12">
-            <div className="relative">
-              <Button
-                onClick={() => {
-                  setClickedMethod("google");
-                  setLastUsed("google");
-                  signIn("google", {
-                    ...(next && next.length > 0 ? { callbackUrl: next } : {}),
-                  }).then((res) => {
-                    setClickedMethod(undefined);
-                  });
-                }}
-                loading={clickedMethod === "google"}
-                disabled={clickedMethod && clickedMethod !== "google"}
-                className="flex w-full items-center justify-center space-x-2 border border-gray-300 bg-gray-100 font-normal text-gray-900 hover:bg-gray-200"
-              >
-                <Google className="h-5 w-5" />
-                <span>Continue with Google</span>
-                {clickedMethod !== "google" && lastUsed === "google" && (
-                  <LastUsed />
-                )}
-              </Button>
-            </div>
-            <div className="relative">
-              <Button
-                onClick={() => {
-                  setClickedMethod("linkedin");
-                  setLastUsed("linkedin");
-                  signIn("linkedin", {
-                    ...(next && next.length > 0 ? { callbackUrl: next } : {}),
-                  }).then((res) => {
-                    setClickedMethod(undefined);
-                  });
-                }}
-                loading={clickedMethod === "linkedin"}
-                disabled={clickedMethod && clickedMethod !== "linkedin"}
-                className="flex w-full items-center justify-center space-x-2 border border-gray-300 bg-gray-100 font-normal text-gray-900 hover:bg-gray-200"
-              >
-                <LinkedIn />
-                <span>Continue with LinkedIn</span>
-                {clickedMethod !== "linkedin" && lastUsed === "linkedin" && (
-                  <LastUsed />
-                )}
-              </Button>
-            </div>
-            <div className="relative">
-              <Button
-                onClick={() => {
-                  setLastUsed("passkey");
-                  setClickedMethod("passkey");
-                  signInWithPasskey({
-                    tenantId: process.env.NEXT_PUBLIC_HANKO_TENANT_ID as string,
-                  }).then(() => {
-                    setClickedMethod(undefined);
-                  });
-                }}
-                variant="outline"
-                loading={clickedMethod === "passkey"}
-                disabled={clickedMethod && clickedMethod !== "passkey"}
-                className="flex w-full items-center justify-center space-x-2 border border-gray-300 bg-gray-100 font-normal text-gray-900 hover:bg-gray-200 hover:text-gray-900"
-              >
-                <Passkey className="h-4 w-4" />
-                <span>Continue with a passkey</span>
-                {lastUsed === "passkey" && <LastUsed />}
-              </Button>
-            </div>
-            <div className="relative">
-              <SSOLogin autoExpand={isSSORequired} />
-            </div>
-          </div>
-          <p className="mt-10 w-full max-w-md px-4 text-xs text-muted-foreground sm:px-12">
-            By continuing, you agree to Papermark&apos;s{" "}
-            <a
-              href="https://www.papermark.com/terms"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline"
-            >
-              Terms of Service
-            </a>{" "}
-            and{" "}
-            <a
-              href="https://www.papermark.com/privacy"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline"
-            >
-              Privacy Policy
-            </a>
-            .
-          </p>
-        </div>
-      </div>
-      <div
-        className="relative hidden w-full justify-center overflow-hidden md:flex md:w-[45%] lg:w-[45%]"
-        style={{ backgroundColor: "#f9fafb" }}
-      >
-        <div className="flex h-full w-full flex-col items-center justify-center px-4 py-10">
-          <div className="flex w-full max-w-xl flex-col items-center">
-            <div className="mb-6 w-full max-w-md">
-              <img
-                className="h-auto w-full rounded-[4px] object-cover"
-                src="/_static/testimonials/backtrace.jpeg"
-                alt="Backtrace Capital"
+            <ArrowLeftIcon className="h-4 w-4" aria-hidden />
+            Back to site
+          </a>
+        </header>
+
+        <div className="my-auto w-full max-w-[407px] py-12">
+          {host ? (
+            <p className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#191724]/15 px-3 py-1.5 font-mono text-xs text-muted-foreground dark:border-white/10">
+              <LockIcon
+                className="h-3.5 w-3.5 text-[#5b2fc4] dark:text-[#b59cf0]"
+                aria-hidden
               />
+              {host}
+            </p>
+          ) : null}
+          <h1 className="text-[32px] font-medium leading-[1.08] tracking-[-0.03em] sm:text-[44px]">
+            Sign in to
+            <span className="block text-[#5b2fc4] dark:text-[#b59cf0]">
+              CyntrolX Docs.
+            </span>
+          </h1>
+          <p className="mt-[18px] text-[15px] leading-[1.6] text-muted-foreground">
+            Continue with your CyntrolX account. Access follows your workspace
+            membership.
+          </p>
+
+          {errorMessage ? (
+            <div
+              role="alert"
+              className="mt-8 rounded-[7px] border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-foreground"
+            >
+              {errorMessage}
             </div>
-            <div className="w-full max-w-3xl text-center">
-              <blockquote
-                className="leading-8 text-gray-900 sm:text-xl sm:leading-9"
-                style={{
-                  fontFamily:
-                    "system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif",
+          ) : notice ? (
+            <div
+              role={notice.tone === "error" ? "alert" : "status"}
+              className={
+                notice.tone === "error"
+                  ? "mt-8 rounded-[7px] border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-foreground"
+                  : "mt-8 rounded-[7px] border border-[#191724]/15 px-4 py-3 text-sm text-foreground dark:border-white/10"
+              }
+            >
+              {notice.text}
+            </div>
+          ) : null}
+
+          <div className="mt-8">
+            {providerName ? (
+              <Button
+                size="lg"
+                className={`h-12 w-full rounded-[7px] bg-[#713dff] px-5 text-[15px] font-medium text-white hover:bg-[#6230e7] ${FOCUS_RING}`}
+                disabled={pending}
+                onClick={() => {
+                  setPending(true);
+                  clearSignedOut(usableSessionStorage());
+                  void signIn("oidc", { callbackUrl: next });
                 }}
               >
-                <p>
-                  &quot;We raised €50M Fund with Papermark Data Rooms.
-                  <br />
-                  Secure, branded, and incredibly easy to use.&quot;
-                </p>
-              </blockquote>
-              <figcaption className="mt-4">
-                <div className="text-balance font-medium text-gray-900">
-                  Michael Münnix
-                </div>
-                <div className="text-balance font-light text-gray-500">
-                  Partner, Backtrace Capital
-                </div>
-              </figcaption>
-            </div>
-          </div>
-          <div className="mt-20 flex w-full max-w-md flex-col items-center">
-            <LogoCloud />
+                {pending ? "Redirecting…" : `Continue with ${providerName}`}
+              </Button>
+            ) : (
+              <div className="rounded-[7px] border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
+                Sign-in is not configured on this server. An administrator needs
+                to set OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET.
+              </div>
+            )}
           </div>
         </div>
+
+        <footer className="w-full max-w-[407px] border-t border-[#191724]/15 pt-[18px] dark:border-white/10">
+          <TrustLinks />
+        </footer>
       </div>
+
+      <LoginIllustration />
     </div>
   );
 }

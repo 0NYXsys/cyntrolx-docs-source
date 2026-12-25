@@ -136,7 +136,7 @@ export default function WatermarkPreview({
                   </svg>
                 </div>
                 <span className="whitespace-normal text-xs text-muted-foreground">
-                  papermark.com/view/...
+                  {linkPreviewHost()}/view/...
                 </span>
               </div>
             </div>
@@ -166,4 +166,13 @@ export default function WatermarkPreview({
       </div>
     </div>
   );
+}
+
+// CyntrolX Docs: preview the install's own link address.
+function linkPreviewHost(): string {
+  try {
+    return new URL(process.env.NEXT_PUBLIC_BASE_URL ?? "").host;
+  } catch {
+    return "docs.example.com";
+  }
 }

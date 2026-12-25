@@ -9,7 +9,6 @@ module.exports = {
     "./app/**/*.{ts,tsx}",
     "./src/**/*.{ts,tsx}",
     "./node_modules/@tremor/**/*.{js,ts,jsx,tsx}", // TREMOR
-    "./ee/**/*.{ts,tsx}",
   ],
   theme: {
     container: {
@@ -20,7 +19,22 @@ module.exports = {
       },
     },
     extend: {
+      fontFamily: {
+        sans: ["GeneralSans", "Arial", "sans-serif"],
+        mono: [
+          "ui-monospace",
+          "SFMono-Regular",
+          "Menlo",
+          "Monaco",
+          "Consolas",
+          "monospace",
+        ],
+      },
       colors: {
+        success: {
+          DEFAULT: "hsl(var(--success))",
+          foreground: "hsl(var(--success-foreground))",
+        },
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
@@ -60,11 +74,11 @@ module.exports = {
         },
         tremor: {
           brand: {
-            faint: "#eff6ff",
-            muted: "#bfdbfe",
-            subtle: "#60a5fa",
-            DEFAULT: "#3b82f6",
-            emphasis: "#1d4ed8",
+            faint: "#f0e9fc",
+            muted: "#d6cde3",
+            subtle: "#9164e5",
+            DEFAULT: "#713dff",
+            emphasis: "#6230e7",
             inverted: "#ffffff",
           },
           background: {
@@ -74,46 +88,46 @@ module.exports = {
             emphasis: "#374151",
           },
           border: {
-            DEFAULT: "#e5e7eb",
+            DEFAULT: "#e4e1e9",
           },
           ring: {
-            DEFAULT: "#e5e7eb",
+            DEFAULT: "#e4e1e9",
           },
           content: {
-            subtle: "#9ca3af",
-            DEFAULT: "#6b7280",
-            emphasis: "#374151",
-            strong: "#111827",
+            subtle: "#9690a6",
+            DEFAULT: "#696575",
+            emphasis: "#3d3552",
+            strong: "#191724",
             inverted: "#ffffff",
           },
         },
         "dark-tremor": {
           brand: {
-            faint: "#0B1229",
-            muted: "#172554",
-            subtle: "#1e40af",
-            DEFAULT: "#3b82f6",
-            emphasis: "#60a5fa",
-            inverted: "#030712",
+            faint: "#17111f",
+            muted: "#2b1259",
+            subtle: "#9164e5",
+            DEFAULT: "#713dff",
+            emphasis: "#b28fff",
+            inverted: "#08070d",
           },
           background: {
-            muted: "#131A2B",
-            subtle: "#1f2937",
-            DEFAULT: "#111827",
-            emphasis: "#d1d5db",
+            muted: "#0d0b15",
+            subtle: "#15121f",
+            DEFAULT: "#0d0b15",
+            emphasis: "#d9d3e6",
           },
           border: {
-            DEFAULT: "#1f2937",
+            DEFAULT: "#1f1b2a",
           },
           ring: {
-            DEFAULT: "#1f2937",
+            DEFAULT: "#1f1b2a",
           },
           content: {
-            subtle: "#4b5563",
-            DEFAULT: "#6b7280",
-            emphasis: "#e5e7eb",
-            strong: "#f9fafb",
-            inverted: "#000000",
+            subtle: "#6f6880",
+            DEFAULT: "#9a91ad",
+            emphasis: "#d9d3e6",
+            strong: "#f1edf9",
+            inverted: "#08070d",
           },
         },
         sidebar: {

@@ -2,6 +2,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 
 import { Prisma } from "@prisma/client";
 import { getServerSession } from "next-auth/next";
+import { boundedArray } from "@/cx/bounded-array";
 import { z } from "zod";
 
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
@@ -19,17 +20,16 @@ import { CustomUser } from "@/lib/types";
 
 const BulkSchema = z.object({
   rootPath: z.string().max(2000).optional(),
-  folders: z
-    .array(
-      z.object({
-        tempId: z.string().min(1).max(64),
-        name: z.string().min(1).max(255),
-        parentTempId: z.string().min(1).max(64).optional().nullable(),
-        parentPath: z.string().min(1).max(2000).optional().nullable(),
-      }),
-    )
-    .min(1)
-    .max(MAX_BULK_FOLDERS_PER_REQUEST),
+  folders: boundedArray(
+    z.object({
+      tempId: z.string().min(1).max(64),
+      name: z.string().min(1).max(255),
+      parentTempId: z.string().min(1).max(64).optional().nullable(),
+      parentPath: z.string().min(1).max(2000).optional().nullable(),
+    }),
+    MAX_BULK_FOLDERS_PER_REQUEST,
+    { min: 1 },
+  ),
 });
 
 function normaliseRootPath(input: string | undefined): string {

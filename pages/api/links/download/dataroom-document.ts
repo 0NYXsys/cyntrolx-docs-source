@@ -1,11 +1,14 @@
+// Restored from the AGPL core for CyntrolX Docs (2026-11-14) without the
+// third-party chat notification.
 import { NextApiRequest, NextApiResponse } from "next";
 
+import { internalUrl } from "@/cx/brand";
+
 import { ItemType, ViewType } from "@prisma/client";
-import { waitUntil } from "@vercel/functions";
+import { waitUntil } from "@/cx/background";
 
 import { getDataroomSessionByLinkIdInPagesRouter } from "@/lib/auth/dataroom-auth";
 import { getFile } from "@/lib/files/get-file";
-import { notifyDocumentDownload } from "@/lib/integrations/slack/events";
 import prisma from "@/lib/prisma";
 import {
   buildAttachmentDispositionForName,
@@ -226,20 +229,6 @@ export default async function handle(
         },
       });
 
-      if (view.link.teamId) {
-        waitUntil(
-          notifyDocumentDownload({
-            teamId: view.link.teamId,
-            documentId,
-            dataroomId: view.dataroom.id,
-            linkId,
-            viewerEmail: view.viewerEmail ?? undefined,
-            viewerId: view.viewerId ?? undefined,
-          }),
-        );
-      } else {
-        console.log("No teamId found, skipping Slack notification");
-      }
 
       const file =
         view.link.enableWatermark &&
@@ -279,7 +268,7 @@ export default async function handle(
         view.link.watermarkConfig
       ) {
         const response = await fetch(
-          `${process.env.NEXTAUTH_URL}/api/mupdf/annotate-document`,
+          `${internalUrl()}/api/mupdf/annotate-document`,
           {
             method: "POST",
             headers: {

@@ -1,3 +1,4 @@
+import { boundedArray } from "@/cx/bounded-array";
 import { z } from "zod";
 
 export const customFieldDataSchema = z.object({
@@ -29,6 +30,10 @@ export const watermarkConfigSchema = z
   })
   .nullable();
 
+// Length caps checked before zod looks at the elements (cx/bounded-array.ts).
+const MAX_CUSTOM_FIELDS = 100;
+const MAX_ACCESS_LIST_ENTRIES = 10_000;
+
 export const presetDataSchema = z.object({
   name: z.string(),
   // Social Media Card
@@ -40,7 +45,9 @@ export const presetDataSchema = z.object({
 
   // // Custom Fields
   enableCustomFields: z.boolean().optional(),
-  customFields: z.array(customFieldDataSchema).nullable().optional(),
+  customFields: boundedArray(customFieldDataSchema, MAX_CUSTOM_FIELDS)
+    .nullable()
+    .optional(),
 
   // Watermark
   enableWatermark: z.boolean(),
@@ -48,9 +55,9 @@ export const presetDataSchema = z.object({
 
   // Viewer Access Control
   enableAllowList: z.boolean(),
-  allowList: z.array(z.string()),
+  allowList: boundedArray(z.string(), MAX_ACCESS_LIST_ENTRIES),
   enableDenyList: z.boolean(),
-  denyList: z.array(z.string()),
+  denyList: boundedArray(z.string(), MAX_ACCESS_LIST_ENTRIES),
 
   // Email Protection
   emailProtected: z.boolean(),

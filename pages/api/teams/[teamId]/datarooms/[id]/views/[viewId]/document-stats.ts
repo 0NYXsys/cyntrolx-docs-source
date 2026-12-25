@@ -6,7 +6,7 @@ import { getServerSession } from "next-auth/next";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
 import { getDataroomViewDocumentStats, getViewPageDuration } from "@/lib/tinybird";
-import { getVideoEventsByDocument } from "@/lib/tinybird/pipes";
+import { getVideoEventsByDocument } from "@/lib/tinybird";
 import { CustomUser } from "@/lib/types";
 import {
   countablePlaybackEvents,

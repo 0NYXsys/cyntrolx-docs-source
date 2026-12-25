@@ -1,7 +1,6 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { resolveDefaultBrandId } from "@/ee/features/branding/lib/resolve-base-brand";
-import { getLimits } from "@/ee/limits/server";
+import { getLimits } from "@/cx/limits";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { DataroomFolder, Document, Folder } from "@prisma/client";
 import { getServerSession } from "next-auth/next";
@@ -212,7 +211,7 @@ export default async function handle(
 
       const [folderContents, defaultBrandId] = await Promise.all([
         fetchFolderContents(folderId, teamId),
-        resolveDefaultBrandId(teamId),
+        Promise.resolve(null as string | null),
       ]);
 
       const pId = newId("dataroom");

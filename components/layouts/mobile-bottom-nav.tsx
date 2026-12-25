@@ -3,7 +3,7 @@ import { useRouter } from "next/router";
 
 import { useState } from "react";
 
-import { PlanEnum } from "@/ee/stripe/constants";
+import { PlanEnum } from "@/cx/plan";
 import {
   BarChart3Icon,
   FolderIcon,

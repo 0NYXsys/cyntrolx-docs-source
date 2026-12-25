@@ -3,7 +3,7 @@ import React, { useEffect, useState } from "react";
 import { initialState } from "@/context/team-context";
 import { useTeam } from "@/context/team-context";
 import { TeamContextType } from "@/context/team-context";
-import { PlanEnum } from "@/ee/stripe/constants";
+import { PlanEnum } from "@/cx/plan";
 import { InfoIcon, ShieldAlertIcon } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
 
@@ -177,7 +177,7 @@ export const BlockingModal = () => {
             <Button
               variant="link"
               className="w-full sm:w-auto"
-              onClick={() => signOut()}
+              onClick={() => signOut({ callbackUrl: "/login?signed_out=1" })}
             >
               Log out
             </Button>

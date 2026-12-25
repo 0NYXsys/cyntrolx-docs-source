@@ -60,6 +60,7 @@ scripts/*
 !scripts/check-mcp-schema-dialect.ts
 !scripts/extend-trial.ts
 !scripts/local/
+!scripts/gen-guilloche.mjs
 scripts/local/.tinybird-page-views.json
 !.github/scripts/
 

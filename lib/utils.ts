@@ -1,7 +1,6 @@
 import { NextRouter } from "next/router";
 
 import slugify from "@sindresorhus/slugify";
-import { upload } from "@vercel/blob/client";
 import { transliterate } from "transliteration";
 import bcrypt from "bcryptjs";
 import * as chrono from "chrono-node";
@@ -60,103 +59,29 @@ export async function fetcher<JSON = any>(
   return res.json();
 }
 
+// Modified for CyntrolX Docs (2026-11-14): logs are structured JSON lines on
+// stdout/stderr for the container log driver; nothing is posted to chat
+// webhooks.
 export const logStore = async ({ object }: { object: any }) => {
-  /* If in development or env variable not set, log to the console */
-  if (
-    process.env.NODE_ENV === "development" ||
-    !process.env.PPMK_STORE_WEBHOOK_URL
-  ) {
-    console.log(object);
-    return;
-  }
-
-  try {
-    if (process.env.PPMK_STORE_WEBHOOK_URL) {
-      return await fetch(process.env.PPMK_STORE_WEBHOOK_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(object),
-      });
-    }
-  } catch (e) {
-    console.error("Error logging store:", e);
-    return;
-  }
-};
-
-const LOG_TIMEOUT_MS = 2500;
-
-const postJsonWithTimeout = async (
-  url: string,
-  body: unknown,
-  timeoutMs: number,
-) => {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-  timeoutId.unref?.();
-  try {
-    return await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-  } finally {
-    clearTimeout(timeoutId);
-  }
+  console.log(JSON.stringify({ level: "info", msg: "store", object }));
 };
 
 export const log = async ({
   message,
   type,
-  mention = false,
 }: {
   message: string;
   type: "info" | "cron" | "links" | "error" | "trial";
   mention?: boolean;
 }) => {
-  /* If in development or env variable not set, log to the console */
-  if (
-    process.env.NODE_ENV === "development" ||
-    !process.env.PPMK_SLACK_WEBHOOK_URL
-  ) {
-    console.log(message);
-    return;
-  }
-
-  /* Log a message to channel */
-  try {
-    const payload = {
-      blocks: [
-        {
-          type: "section",
-          text: {
-            type: "mrkdwn",
-            // prettier-ignore
-            text: `${mention ? "<@U05BTDUKPLZ> " : ""}${type === "error" ? ":rotating_light: " : ""}${message}`,
-          },
-        },
-      ],
-    };
-
-    if (type === "trial" && process.env.PPMK_TRIAL_SLACK_WEBHOOK_URL) {
-      return await postJsonWithTimeout(
-        process.env.PPMK_TRIAL_SLACK_WEBHOOK_URL,
-        payload,
-        LOG_TIMEOUT_MS,
-      );
-    }
-
-    return await postJsonWithTimeout(
-      `${process.env.PPMK_SLACK_WEBHOOK_URL}`,
-      payload,
-      LOG_TIMEOUT_MS,
-    );
-  } catch (e) {}
+  const line = JSON.stringify({
+    level: type === "error" ? "error" : "info",
+    category: type,
+    msg: message,
+    ts: new Date().toISOString(),
+  });
+  if (type === "error") console.error(line);
+  else console.log(line);
 };
 
 export function bytesToSize(bytes: number) {
@@ -437,9 +362,9 @@ export const calculateDaysLeft = (accountCreationDate: Date): number => {
 };
 
 export function constructMetadata({
-  title = "Papermark | The Open Source DocSend Alternative",
-  description = "Papermark is an open-source document sharing alternative to DocSend with built-in engagement analytics and 100% white-labeling.",
-  image = "https://www.papermark.com/_static/meta-image.png",
+  title = "CyntrolX Docs",
+  description = "Share documents and data rooms through controlled links, and see who viewed what, page by page.",
+  image = "/_static/cyntrolx-docs-og.png",
   favicon = "/favicon.ico",
   noIndex = false,
 }: {
@@ -466,7 +391,6 @@ export function constructMetadata({
       title,
       description,
       images: [image],
-      creator: "@papermarkio",
     },
     favicon,
     ...(noIndex && {
@@ -565,31 +489,20 @@ export const uploadImage = async (
   file: File,
   uploadType: "profile" | "assets" = "assets",
 ) => {
-  const newBlob = await upload(file.name, file, {
-    access: "public",
-    handleUploadUrl: `/api/file/image-upload?type=${uploadType}`,
+  // CyntrolX Docs: uploaded to the app, which stores it in the bucket.
+  const response = await fetch(`/api/file/image-upload?type=${uploadType}`, {
+    method: "POST",
+    headers: { "Content-Type": file.type || "application/octet-stream" },
+    body: file,
   });
-
-  return newBlob.url;
-};
-
-/**
- * Generates a Gravatar hash for the given email.
- * @param {string} email - The email address.
- * @returns {string} The Gravatar hash.
- */
-export const generateGravatarHash = (email: string | null): string => {
-  if (!email) return "";
-  // 1. Trim leading and trailing whitespace from an email address
-  const trimmedEmail = email.trim();
-
-  // 2. Force all characters to lower-case
-  const lowerCaseEmail = trimmedEmail.toLowerCase();
-
-  // 3. Hash the final string with SHA256
-  const hash = crypto.createHash("sha256").update(lowerCaseEmail).digest("hex");
-
-  return hash;
+  const body = (await response.json().catch(() => ({}))) as {
+    url?: string;
+    error?: string;
+  };
+  if (!response.ok || !body.url) {
+    throw new Error(body.error || "Image upload failed");
+  }
+  return body.url;
 };
 
 export function stripTrailingPasswordWhitespace(password: string): string {

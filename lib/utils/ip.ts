@@ -1,28 +1,13 @@
-export function getIpAddress(headers: {
-  [key: string]: string | string[] | undefined;
-}): string {
-  // Check x-forwarded-for header (most common for proxied requests)
-  const forwardedFor = headers["x-forwarded-for"];
-  if (typeof forwardedFor === "string") {
-    const ip = forwardedFor.split(",")[0]?.trim();
-    if (ip) return ip;
-  }
-  if (Array.isArray(forwardedFor) && forwardedFor.length > 0) {
-    const ip = forwardedFor[0].split(",")[0]?.trim();
-    if (ip) return ip;
-  }
+// Modified for CyntrolX Docs (2026-11-14): the client address is taken from
+// the entries our own proxies appended to X-Forwarded-For (see cx/net.ts),
+// so a visitor cannot choose the address used for rate limits and watermarks.
+import { clientIp } from "@/cx/net";
 
-  // Check x-real-ip header (nginx proxy)
-  const realIp = headers["x-real-ip"];
-  if (typeof realIp === "string") {
-    const ip = realIp.trim();
-    if (ip) return ip;
-  }
-  if (Array.isArray(realIp) && realIp.length > 0) {
-    const ip = realIp[0].trim();
-    if (ip) return ip;
-  }
-
-  // Fallback to localhost
-  return "127.0.0.1";
+export function getIpAddress(
+  headers:
+    | Headers
+    | { get(name: string): string | null }
+    | { [key: string]: string | string[] | undefined },
+): string {
+  return clientIp(headers);
 }

@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { useTeam } from "@/context/team-context";
-import { PlanEnum } from "@/ee/stripe/constants";
+import { PlanEnum } from "@/cx/plan";
 import { toast } from "sonner";
 import { mutate } from "swr";
 
@@ -16,7 +16,6 @@ import DeleteTeam from "@/components/settings/delete-team";
 import GlobalBlockListForm from "@/components/settings/global-block-list-form";
 import IgnoredDomainsForm from "@/components/settings/ignored-domains-form";
 import { SettingsHeader } from "@/components/settings/settings-header";
-import { SurveySettings } from "@/components/settings/survey-settings";
 import { TimezoneSelector } from "@/components/settings/timezone-selector";
 import { Form } from "@/components/ui/form";
 
@@ -31,60 +30,6 @@ export default function General() {
 
   // Fetch fresh team settings with proper revalidation
   const { settings: teamSettings } = useTeamSettings(teamId);
-
-  const showUpgradeModal = (plan: PlanEnum, trigger: string) => {
-    setSelectedPlan(plan);
-    setPlanModalTrigger(trigger);
-    setPlanModalOpen(true);
-  };
-
-  const handleExcelAdvancedModeChange = async (data: {
-    enableExcelAdvancedMode: string;
-  }) => {
-    if (
-      (isFree || isPro || isStarter) &&
-      !isTrial &&
-      data.enableExcelAdvancedMode === "true"
-    ) {
-      showUpgradeModal(PlanEnum.Business, "advanced-excel-mode");
-      return;
-    }
-
-    analytics.capture("Toggle Excel Advanced Mode", {
-      teamId,
-      enableExcelAdvancedMode: data.enableExcelAdvancedMode === "true",
-    });
-
-    const promise = fetch(`/api/teams/${teamId}/update-advanced-mode`, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        enableExcelAdvancedMode: data.enableExcelAdvancedMode === "true",
-      }),
-    }).then(async (res) => {
-      if (!res.ok) {
-        const { error } = await res.json();
-        throw new Error(error.message);
-      }
-      await Promise.all([
-        mutate(`/api/teams/${teamId}`),
-        mutate(`/api/teams`),
-        mutate(`/api/teams/${teamId}/settings`),
-      ]);
-      return res.json();
-    });
-
-    toast.promise(promise, {
-      loading: "Updating Excel advanced mode setting...",
-      success: "Successfully updated Excel advanced mode setting!",
-      error: (err) =>
-        err.message || "Failed to update Excel advanced mode setting",
-    });
-
-    return promise;
-  };
 
   const handleReplicateFoldersChange = async (data: {
     replicateDataroomFolders: string;
@@ -182,7 +127,7 @@ export default function General() {
         <div className="space-y-6">
           <Form
             title="Team Name"
-            description="This is the name of your team on Papermark."
+            description="This is the name of your team in CyntrolX Docs."
             inputAttrs={{
               name: "name",
               placeholder: "My Personal Team",
@@ -191,22 +136,6 @@ export default function General() {
             defaultValue={teamInfo?.currentTeam?.name ?? ""}
             helpText="Max 32 characters."
             handleSubmit={handleTeamNameChange}
-          />
-
-          <Form
-            title="Excel Advanced Mode"
-            description="Enable advanced mode for all new Excel files in your team. Existing files will not be affected."
-            inputAttrs={{
-              name: "enableExcelAdvancedMode",
-              type: "checkbox",
-              placeholder: "Enable advanced mode for Excel files",
-            }}
-            defaultValue={String(
-              teamSettings?.enableExcelAdvancedMode ?? false,
-            )}
-            helpText="When enabled, newly uploaded Excel files will be viewed using the Microsoft Office viewer for better formatting and compatibility."
-            handleSubmit={handleExcelAdvancedModeChange}
-            plan={(isFree && !isTrial) || isPro ? "Business" : undefined}
           />
 
           <Form
@@ -226,7 +155,6 @@ export default function General() {
           <TimezoneSelector />
           <IgnoredDomainsForm />
           <GlobalBlockListForm />
-          <SurveySettings />
 
           <DeleteTeam />
         </div>

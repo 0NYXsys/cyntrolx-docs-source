@@ -1,0 +1,1030 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  CyntrolX Docs (eu-central-1): Next.js app as Fargate service web behind an ALB, a one-shot migrate
+  task, RDS PostgreSQL 16, ElastiCache Redis 7 (TLS + AUTH, noeviction for BullMQ), a private
+  KMS-encrypted S3 documents bucket (presigned browser uploads/downloads), generated secrets, logs,
+  alarms. Imports VPC/subnets/KMS from the foundation stack. No secret in outputs or plain env.
+
+Metadata:
+  cfn-lint:
+    config:
+      ignore_checks: [W6001]   # output MigrateRunTaskCommand embeds the imported subnet list on purpose
+
+Parameters:
+  # ---------------- Naming and imports ----------------
+  NamePrefix:
+    Type: String
+    Default: cyntrolx-docs
+    AllowedPattern: '^[a-z][a-z0-9-]{2,19}$'
+    Description: Prefix for resource names (cluster, roles, secrets, buckets, alarms). Another value runs a second copy.
+  FoundationExportPrefix:
+    Type: String
+    Default: cyntrolx
+    Description: Prefix of the foundation exports used (<prefix>-vpc, -public-subnets, -private-subnets, -kms-arn).
+  DomainName:
+    Type: String
+    AllowedPattern: '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'
+    Description: Public hostname (no scheme). Sets NEXTAUTH_URL, NEXT_PUBLIC_BASE_URL and the bucket CORS origin.
+  CertificateArn:
+    Type: String
+    AllowedPattern: '^arn:aws:acm:[a-z0-9-]+:[0-9]{12}:certificate/[0-9a-f-]+$'
+    Description: ACM certificate (this region) for the ALB - covers DomainName, or in cloudfront mode the origin hostname.
+
+  # ---------------- Image and service ----------------
+  ImageUri:
+    Type: String
+    Description: Web image (and migrate unless MigrateImageUri is set), <acct>.dkr.ecr.<region>.amazonaws.com/cyntrolx-docs:<unique tag>.
+  MigrateImageUri:
+    Type: String
+    Default: ''
+    Description: Optional image for the migrate task only (release flow in README). Empty = ImageUri.
+  CreateEcrRepository: { Type: String, Default: 'true', AllowedValues: ['true', 'false'] }
+  EcrRepositoryName:
+    Type: String
+    Default: cyntrolx-docs
+    Description: Repository the execution role may pull from (created here when CreateEcrRepository=true).
+  ExistingClusterName:
+    Type: String
+    Default: ''
+    Description: Empty creates a dedicated cluster named NamePrefix; e.g. cyntrolx runs in that cluster.
+  WebDesiredCount:
+    Type: Number
+    Default: 2
+    MinValue: 0
+    MaxValue: 20
+    Description: 0 for the very first create (image pushed after the repository exists), then 2.
+  WebCpu: { Type: String, Default: '1024', AllowedValues: ['512', '1024', '2048', '4096'] }
+  WebMemory:
+    Type: String
+    Default: '2048'
+    AllowedValues: ['1024', '2048', '3072', '4096', '6144', '8192', '16384']
+    Description: MiB; must be a valid Fargate pairing with WebCpu.
+  CpuArchitecture:
+    Type: String
+    Default: X86_64
+    AllowedValues: [X86_64, ARM64]
+    Description: Must match the image platform (linux/amd64 or linux/arm64). ARM64 is about 20% cheaper.
+  ReadOnlyRootFilesystem:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: true = read-only root plus ephemeral /tmp and /app/.next/cache (image prerequisites in README).
+  JobsConcurrency: { Type: Number, Default: 4, MinValue: 1, MaxValue: 32 }
+
+  # ---------------- Load balancer ----------------
+  AlbAccess:
+    Type: String
+    Default: public
+    AllowedValues: [public, cloudfront]
+    Description: public = 80/443 from the internet. cloudfront = origin lock (CloudFront prefix list AND secret header, else 403).
+  CloudFrontOriginPrefixList: { Type: String, Default: pl-a3a144ca, Description: CloudFront origin-facing prefix list (cloudfront mode). }
+  OriginVerifyHeaderName: { Type: String, Default: X-Cyntrolx-Origin, Description: Header carrying the origin secret (cloudfront mode). }
+  EnableAlbAccessLogs: { Type: String, Default: 'false', AllowedValues: ['true', 'false'] }
+
+  # ---------------- PostgreSQL ----------------
+  DbInstanceClass: { Type: String, Default: db.t4g.small }
+  DbEngineVersion: { Type: String, Default: '16', Description: Major only lets RDS pick the current 16.x minor; pin e.g. 16.15 if needed. }
+  DbAllocatedStorage: { Type: Number, Default: 20, MinValue: 20, MaxValue: 1000 }
+  DbMaxAllocatedStorage: { Type: Number, Default: 100, MinValue: 21, MaxValue: 2000, Description: Storage autoscaling ceiling (GiB). }
+  DbMultiAZ: { Type: String, Default: 'false', AllowedValues: ['true', 'false'] }
+  DbBackupRetentionDays: { Type: Number, Default: 7, MinValue: 1, MaxValue: 35 }
+  DbPerformanceInsights: { Type: String, Default: 'true', AllowedValues: ['true', 'false'], Description: 7-day free tier. }
+  DbName: { Type: String, Default: cyntrolx_docs, AllowedPattern: '^[a-zA-Z][a-zA-Z0-9_]{0,62}$' }
+  DbUser: { Type: String, Default: cxdocs, AllowedPattern: '^[a-zA-Z][a-zA-Z0-9_]{0,15}$', Description: Master user and app user (DB_USER). }
+
+  # ---------------- Redis ----------------
+  RedisNodeType: { Type: String, Default: cache.t4g.micro }
+  RedisEngineVersion: { Type: String, Default: '7.1' }
+  RedisNumNodes: { Type: String, Default: '1', AllowedValues: ['1', '2', '3'], Description: 2-3 adds replicas with Multi-AZ failover. }
+
+  # ---------------- OIDC ----------------
+  OidcIssuer:
+    Type: String
+    AllowedPattern: '^https://\S+$'
+    Description: Issuer URL exactly as the iss claim; <issuer>/.well-known/openid-configuration must be reachable from the tasks.
+  OidcClientId: { Type: String, MinLength: 1 }
+  OidcClientSecret: { Type: String, NoEcho: true, MinLength: 1, Description: Stored in Secrets Manager (OIDC_CLIENT_SECRET). }
+  OidcProviderName: { Type: String, Default: single sign-on, Description: Label on the sign-in button. }
+  OidcTenantClaim: { Type: String, Default: tenant }
+  OidcTenantNameClaim: { Type: String, Default: tenant_name }
+  OidcRequireTenant: { Type: String, Default: 'true', AllowedValues: ['true', 'false'] }
+  OidcRoleClaim: { Type: String, Default: '', Description: Optional claim holding the user's roles. }
+  OidcAdminValues: { Type: String, Default: '', Description: Optional comma-separated role values that make a team admin. }
+
+  # ---------------- Mail (SES SMTP) ----------------
+  SmtpHost: { Type: String, Default: email-smtp.eu-central-1.amazonaws.com }
+  SmtpPort: { Type: String, Default: '587', AllowedValues: ['587', '2587', '465', '2465'], Description: The task SG allows egress on exactly this port. }
+  SmtpFrom: { Type: String, AllowedPattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$', Description: Sender; a verified SES identity. }
+  SmtpFromName: { Type: String, Default: CyntrolX Docs }
+  SmtpUsername: { Type: String, NoEcho: true, MinLength: 1, Description: SES SMTP username (SMTP_USER secret). }
+  SmtpPassword: { Type: String, NoEcho: true, MinLength: 1, Description: SES SMTP password (SMTP_PASSWORD secret). }
+
+  # ---------------- App and operations ----------------
+  TrustProxyGeoHeaders:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: true only behind a CDN that sets geo headers and strips client-sent ones (README).
+  SourceUrl: { Type: String, Default: https://github.com/0NYXsys/cyntrolx-docs-source, Description: NEXT_PUBLIC_SOURCE_URL (AGPL-3.0 s.13 source offer). }
+  SupportEmail: { Type: String, Default: '' }
+  AlarmTopicExportName: { Type: String, Default: cyntrolx-sec-alert-topic, Description: Export of the SNS topic alarms notify. Empty = no alarms. }
+
+Mappings:
+  # Elastic Load Balancing log-delivery account for regions older than August 2022.
+  ElbLogAccount:
+    eu-central-1: { Id: '054676820928' }
+
+Conditions:
+  CreateCluster: !Equals [!Ref ExistingClusterName, '']
+  CreateEcrRepo: !Equals [!Ref CreateEcrRepository, 'true']
+  HasMigrateImage: !Not [!Equals [!Ref MigrateImageUri, '']]
+  LockToCloudFront: !Equals [!Ref AlbAccess, cloudfront]
+  AlbLogs: !Equals [!Ref EnableAlbAccessLogs, 'true']
+  ReadOnlyFs: !Equals [!Ref ReadOnlyRootFilesystem, 'true']
+  DbPerfInsights: !Equals [!Ref DbPerformanceInsights, 'true']
+  RedisMultiNode: !Not [!Equals [!Ref RedisNumNodes, '1']]
+  HasRoleClaim: !Not [!Equals [!Ref OidcRoleClaim, '']]
+  HasAdminValues: !Not [!Equals [!Ref OidcAdminValues, '']]
+  HasSupportEmail: !Not [!Equals [!Ref SupportEmail, '']]
+  HasAlarms: !Not [!Equals [!Ref AlarmTopicExportName, '']]
+
+Resources:
+  # ---------------- Secrets ----------------
+  # Foundation-key encrypted; tasks get them only via container Secrets (resolved at task start).
+  # Alphanumeric (ExcludePunctuation) so the entrypoint can put them in URLs unescaped.
+  SecDb:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain          # a restored DB snapshot still has this password
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: !Sub '${NamePrefix}/db-master'
+      Description: RDS master credentials
+      KmsKeyId: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-kms-arn' }
+      GenerateSecretString:
+        SecretStringTemplate: !Sub '{"username":"${DbUser}"}'
+        GenerateStringKey: password
+        PasswordLength: 32
+        ExcludePunctuation: true
+      Tags: [{ Key: Project, Value: cyntrolx }]
+  SecRedisAuth:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${NamePrefix}/redis-auth-token'
+      Description: ElastiCache AUTH token (REDIS_AUTH_TOKEN)
+      KmsKeyId: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-kms-arn' }
+      GenerateSecretString: { PasswordLength: 64, ExcludePunctuation: true }
+      Tags: [{ Key: Project, Value: cyntrolx }]
+  SecNextAuth:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${NamePrefix}/nextauth-secret'
+      Description: NEXTAUTH_SECRET (rotating signs everyone out)
+      KmsKeyId: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-kms-arn' }
+      GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
+      Tags: [{ Key: Project, Value: cyntrolx }]
+  SecInternalApiKey:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${NamePrefix}/internal-api-key'
+      Description: INTERNAL_API_KEY
+      KmsKeyId: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-kms-arn' }
+      GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
+      Tags: [{ Key: Project, Value: cyntrolx }]
+  SecRevalidate:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${NamePrefix}/revalidate-token'
+      Description: REVALIDATE_TOKEN
+      KmsKeyId: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-kms-arn' }
+      GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
+      Tags: [{ Key: Project, Value: cyntrolx }]
+  SecDocPasswordKey:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain          # encrypts stored document passwords: losing it loses them
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: !Sub '${NamePrefix}/document-password-key'
+      Description: NEXT_PRIVATE_DOCUMENT_PASSWORD_KEY (do not rotate)
+      KmsKeyId: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-kms-arn' }
+      GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
+      Tags: [{ Key: Project, Value: cyntrolx }]
+  SecVerification:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${NamePrefix}/verification-secret'
+      Description: NEXT_PRIVATE_VERIFICATION_SECRET
+      KmsKeyId: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-kms-arn' }
+      GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
+      Tags: [{ Key: Project, Value: cyntrolx }]
+  SecUnsubscribeJwt:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${NamePrefix}/unsubscribe-jwt-secret'
+      Description: NEXT_PRIVATE_UNSUBSCRIBE_JWT_SECRET
+      KmsKeyId: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-kms-arn' }
+      GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
+      Tags: [{ Key: Project, Value: cyntrolx }]
+  SecCron:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${NamePrefix}/cron-secret'
+      Description: CRON_SECRET
+      KmsKeyId: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-kms-arn' }
+      GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
+      Tags: [{ Key: Project, Value: cyntrolx }]
+  # Operator-supplied values (NoEcho parameters). Change them with a change set that passes the
+  # new parameter value; a put-secret-value is overwritten the next time the parameter changes.
+  SecOidcClient:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${NamePrefix}/oidc-client-secret'
+      Description: OIDC_CLIENT_SECRET
+      KmsKeyId: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-kms-arn' }
+      SecretString: !Ref OidcClientSecret
+      Tags: [{ Key: Project, Value: cyntrolx }]
+  SecSmtpUser:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${NamePrefix}/smtp-username'
+      Description: SMTP_USER (SES SMTP credentials)
+      KmsKeyId: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-kms-arn' }
+      SecretString: !Ref SmtpUsername
+      Tags: [{ Key: Project, Value: cyntrolx }]
+  SecSmtpPassword:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${NamePrefix}/smtp-password'
+      Description: SMTP_PASSWORD (SES SMTP credentials)
+      KmsKeyId: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-kms-arn' }
+      SecretString: !Ref SmtpPassword
+      Tags: [{ Key: Project, Value: cyntrolx }]
+  # Origin lock (AlbAccess=cloudfront): CloudFront sends this in OriginVerifyHeaderName; the ALB
+  # forwards only requests that carry it. Not given to the app.
+  SecOriginVerify:
+    Type: AWS::SecretsManager::Secret
+    Condition: LockToCloudFront
+    Properties:
+      Name: !Sub '${NamePrefix}/origin-verify'
+      Description: CloudFront to ALB origin header
+      KmsKeyId: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-kms-arn' }
+      GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
+      Tags: [{ Key: Project, Value: cyntrolx }]
+
+  # ---------------- Security groups ----------------
+  # Separate ingress/egress resources break the ALB <-> task <-> data reference cycle.
+  AlbSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: !Sub '${NamePrefix} ALB'
+      VpcId: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-vpc' }
+      SecurityGroupIngress: !If
+        - LockToCloudFront
+        - - { IpProtocol: tcp, FromPort: 443, ToPort: 443, SourcePrefixListId: !Ref CloudFrontOriginPrefixList, Description: HTTPS from CloudFront only }
+        - - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTPS }
+          - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIpv6: '::/0', Description: HTTPS (if dualstack) }
+          - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: HTTP redirect }
+          - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIpv6: '::/0', Description: HTTP redirect (if dualstack) }
+      SecurityGroupEgress:
+        - { IpProtocol: tcp, FromPort: 3000, ToPort: 3000, DestinationSecurityGroupId: !Ref TaskSg, Description: To web tasks }
+      Tags: [{ Key: Project, Value: cyntrolx }, { Key: Name, Value: !Sub '${NamePrefix}-alb' }]
+  TaskSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: !Sub '${NamePrefix} web and migrate tasks'
+      VpcId: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-vpc' }
+      # No S3 gateway endpoint in the VPC: AWS APIs and the issuer go via NAT on 443.
+      SecurityGroupEgress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: 'HTTPS: ECR, Secrets Manager, Logs, S3, OIDC issuer' }
+        - { IpProtocol: tcp, FromPort: !Ref SmtpPort, ToPort: !Ref SmtpPort, CidrIp: 0.0.0.0/0, Description: SES SMTP }
+      Tags: [{ Key: Project, Value: cyntrolx }, { Key: Name, Value: !Sub '${NamePrefix}-task' }]
+  TaskFromAlb:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties: { GroupId: !Ref TaskSg, IpProtocol: tcp, FromPort: 3000, ToPort: 3000, SourceSecurityGroupId: !Ref AlbSg, Description: From ALB }
+  TaskToDb:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties: { GroupId: !Ref TaskSg, IpProtocol: tcp, FromPort: 5432, ToPort: 5432, DestinationSecurityGroupId: !Ref DbSg, Description: PostgreSQL }
+  TaskToRedis:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties: { GroupId: !Ref TaskSg, IpProtocol: tcp, FromPort: 6379, ToPort: 6379, DestinationSecurityGroupId: !Ref RedisSg, Description: Redis }
+  DbSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: !Sub '${NamePrefix} PostgreSQL'
+      VpcId: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-vpc' }
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: !Ref TaskSg, Description: From web and migrate tasks }
+      SecurityGroupEgress:
+        - { IpProtocol: '-1', CidrIp: 127.0.0.1/32, Description: No egress (replaces the default allow-all) }
+      Tags: [{ Key: Project, Value: cyntrolx }, { Key: Name, Value: !Sub '${NamePrefix}-db' }]
+  RedisSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: !Sub '${NamePrefix} Redis'
+      VpcId: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-vpc' }
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 6379, ToPort: 6379, SourceSecurityGroupId: !Ref TaskSg, Description: From web and migrate tasks }
+      SecurityGroupEgress:
+        - { IpProtocol: '-1', CidrIp: 127.0.0.1/32, Description: No egress (replaces the default allow-all) }
+      Tags: [{ Key: Project, Value: cyntrolx }, { Key: Name, Value: !Sub '${NamePrefix}-redis' }]
+
+  # ---------------- PostgreSQL 16 ----------------
+  DbSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: !Sub '${NamePrefix} private subnets'
+      SubnetIds: !Split [',', { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-private-subnets' }]
+      Tags: [{ Key: Project, Value: cyntrolx }]
+  DbParams:
+    Type: AWS::RDS::DBParameterGroup
+    Properties:
+      Description: !Sub '${NamePrefix} Postgres 16 - TLS required'
+      Family: postgres16
+      Parameters:
+        rds.force_ssl: '1'
+      Tags: [{ Key: Project, Value: cyntrolx }]
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      # Named (like cyntrolx-pg): replacement updates fail - check the change set.
+      DBInstanceIdentifier: !Sub '${NamePrefix}-pg'
+      Engine: postgres
+      EngineVersion: !Ref DbEngineVersion
+      DBInstanceClass: !Ref DbInstanceClass
+      AllocatedStorage: !Ref DbAllocatedStorage
+      MaxAllocatedStorage: !Ref DbMaxAllocatedStorage
+      StorageType: gp3
+      StorageEncrypted: true
+      KmsKeyId: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-kms-arn' }
+      DBName: !Ref DbName
+      MasterUsername: !Ref DbUser
+      # Generated secret instead of ManageMasterUserPassword (02-data): the RDS-managed secret
+      # rotates itself, which would break the password the tasks read once at start.
+      MasterUserPassword: !Sub '{{resolve:secretsmanager:${SecDb}:SecretString:password}}'
+      MultiAZ: !Ref DbMultiAZ
+      PubliclyAccessible: false
+      EnableIAMDatabaseAuthentication: false
+      DBSubnetGroupName: !Ref DbSubnetGroup
+      DBParameterGroupName: !Ref DbParams
+      VPCSecurityGroups: [!Ref DbSg]
+      BackupRetentionPeriod: !Ref DbBackupRetentionDays
+      PreferredBackupWindow: '02:00-02:30'
+      PreferredMaintenanceWindow: 'sun:03:00-sun:03:30'
+      CopyTagsToSnapshot: true
+      DeletionProtection: true
+      EnablePerformanceInsights: !Ref DbPerformanceInsights
+      PerformanceInsightsKMSKeyId: !If [DbPerfInsights, { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-kms-arn' }, !Ref 'AWS::NoValue']
+      PerformanceInsightsRetentionPeriod: !If [DbPerfInsights, 7, !Ref 'AWS::NoValue']
+      AutoMinorVersionUpgrade: true
+      Tags: [{ Key: Project, Value: cyntrolx }]
+  DbSecretAttachment:
+    Type: AWS::SecretsManager::SecretTargetAttachment
+    Properties:
+      SecretId: !Ref SecDb
+      TargetId: !Ref Database
+      TargetType: AWS::RDS::DBInstance
+
+  # ---------------- Redis 7 (BullMQ) ----------------
+  # TLS on from day one: toggling it later renames the primary endpoint (see 09-dns).
+  RedisSubnetGroup:
+    Type: AWS::ElastiCache::SubnetGroup
+    Properties:
+      Description: !Sub '${NamePrefix} private subnets'
+      SubnetIds: !Split [',', { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-private-subnets' }]
+      Tags: [{ Key: Project, Value: cyntrolx }]
+  RedisParams:
+    Type: AWS::ElastiCache::ParameterGroup
+    Properties:
+      CacheParameterGroupFamily: redis7
+      Description: !Sub '${NamePrefix} Redis 7 - noeviction (required by BullMQ)'
+      Properties:
+        maxmemory-policy: noeviction
+      Tags: [{ Key: Project, Value: cyntrolx }]
+  Redis:
+    Type: AWS::ElastiCache::ReplicationGroup
+    Properties:
+      ReplicationGroupId: !Sub '${NamePrefix}-redis'
+      ReplicationGroupDescription: !Sub '${NamePrefix} BullMQ queues, rate limits and locks'
+      Engine: redis
+      EngineVersion: !Ref RedisEngineVersion
+      CacheNodeType: !Ref RedisNodeType
+      CacheParameterGroupName: !Ref RedisParams
+      NumCacheClusters: !Ref RedisNumNodes
+      AutomaticFailoverEnabled: !If [RedisMultiNode, true, false]
+      MultiAZEnabled: !If [RedisMultiNode, true, false]
+      CacheSubnetGroupName: !Ref RedisSubnetGroup
+      SecurityGroupIds: [!Ref RedisSg]
+      Port: 6379
+      AtRestEncryptionEnabled: true
+      KmsKeyId: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-kms-arn' }
+      TransitEncryptionEnabled: true
+      AuthToken: !Sub '{{resolve:secretsmanager:${SecRedisAuth}:SecretString}}'
+      AutoMinorVersionUpgrade: true
+      SnapshotRetentionLimit: 5
+      SnapshotWindow: '00:30-01:30'
+      PreferredMaintenanceWindow: 'sun:04:00-sun:05:00'
+      Tags: [{ Key: Project, Value: cyntrolx }]
+
+  # ---------------- Documents bucket ----------------
+  # Browsers PUT (presigned multipart) and GET (presigned) directly; tasks sign URLs and read files.
+  # Versioned: deleted files stay recoverable for 30 days.
+  DocumentsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      # Deterministic name: next.config.mjs puts the bucket origin into the CSP at BUILD time.
+      BucketName: !Sub '${NamePrefix}-files-${AWS::AccountId}'
+      OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, IgnorePublicAcls: true, BlockPublicPolicy: true, RestrictPublicBuckets: true }
+      VersioningConfiguration: { Status: Enabled }
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: 'aws:kms', KMSMasterKeyID: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-kms-arn' } }
+            BucketKeyEnabled: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: abort-incomplete-multipart
+            Status: Enabled
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 7 }
+          - Id: expire-noncurrent-versions
+            Status: Enabled
+            NoncurrentVersionExpiration: { NoncurrentDays: 30 }
+            ExpiredObjectDeleteMarker: true
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: [!Sub 'https://${DomainName}']
+            AllowedMethods: [GET, PUT, POST, HEAD]
+            AllowedHeaders: ['*']
+            ExposedHeaders: [ETag]
+            MaxAge: 3000
+      Tags: [{ Key: Project, Value: cyntrolx }]
+  DocumentsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref DocumentsBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt DocumentsBucket.Arn, !Sub '${DocumentsBucket.Arn}/*']
+            Condition: { Bool: { 'aws:SecureTransport': 'false' } }
+
+  # ---------------- ALB access logs (optional) ----------------
+  AlbLogsBucket:
+    Type: AWS::S3::Bucket
+    Condition: AlbLogs
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub '${NamePrefix}-alb-logs-${AWS::AccountId}'
+      OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, IgnorePublicAcls: true, BlockPublicPolicy: true, RestrictPublicBuckets: true }
+      BucketEncryption:   # ALB access logs support SSE-S3 only
+        ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }]
+      LifecycleConfiguration:
+        Rules: [{ Id: expire-90-days, Status: Enabled, ExpirationInDays: 90 }]
+      Tags: [{ Key: Project, Value: cyntrolx }]
+  AlbLogsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Condition: AlbLogs
+    Properties:
+      Bucket: !Ref AlbLogsBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: ElbLogDelivery
+            Effect: Allow
+            Principal:
+              AWS: !Sub ['arn:aws:iam::${Acct}:root', { Acct: !FindInMap [ElbLogAccount, !Ref 'AWS::Region', Id] }]
+              Service: logdelivery.elasticloadbalancing.amazonaws.com
+            Action: s3:PutObject
+            Resource: !Sub '${AlbLogsBucket.Arn}/alb/AWSLogs/${AWS::AccountId}/*'
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt AlbLogsBucket.Arn, !Sub '${AlbLogsBucket.Arn}/*']
+            Condition: { Bool: { 'aws:SecureTransport': 'false' } }
+  # DependsOn cannot name a conditional resource; this Ref orders the ALB after the log policy.
+  AlbPrereqs:
+    Type: AWS::CloudFormation::WaitConditionHandle
+    Metadata:
+      LogsPolicy: !If [AlbLogs, !Ref AlbLogsBucketPolicy, '']
+
+  # ---------------- ECR ----------------
+  Repo:
+    Type: AWS::ECR::Repository
+    Condition: CreateEcrRepo
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: !Ref EcrRepositoryName
+      # Immutable tags: a new ImageUri is the only way a release reaches the service.
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: { ScanOnPush: true }
+      EncryptionConfiguration: { EncryptionType: KMS, KmsKey: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-kms-arn' } }
+      LifecyclePolicy:
+        LifecyclePolicyText: '{"rules":[{"rulePriority":1,"description":"untagged after 7 days","selection":{"tagStatus":"untagged","countType":"sinceImagePushed","countUnit":"days","countNumber":7},"action":{"type":"expire"}},{"rulePriority":2,"description":"keep the 30 newest","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":30},"action":{"type":"expire"}}]}'
+      Tags: [{ Key: Project, Value: cyntrolx }]
+
+  # ---------------- Logs, cluster, IAM ----------------
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/ecs/${NamePrefix}'      # streams web/... and migrate/...
+      RetentionInDays: 30
+      Tags: [{ Key: Project, Value: cyntrolx }]
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Condition: CreateCluster
+    Properties:
+      ClusterName: !Ref NamePrefix
+      ClusterSettings: [{ Name: containerInsights, Value: enabled }]
+      Tags: [{ Key: Project, Value: cyntrolx }]
+
+  # ECS agent only (pull, logs, secrets at task start). Not visible to the app.
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${NamePrefix}-exec'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{ Effect: Allow, Principal: { Service: ecs-tasks.amazonaws.com }, Action: 'sts:AssumeRole' }]
+      Policies:
+        - PolicyName: pull-logs-secrets
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: EcrAuth
+                Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Sid: EcrPull
+                Effect: Allow
+                Action: [ecr:BatchCheckLayerAvailability, ecr:GetDownloadUrlForLayer, ecr:BatchGetImage]
+                Resource: !Sub 'arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/${EcrRepositoryName}'
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt LogGroup.Arn
+              - Sid: AppSecrets
+                Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !Ref SecDb
+                  - !Ref SecRedisAuth
+                  - !Ref SecNextAuth
+                  - !Ref SecInternalApiKey
+                  - !Ref SecRevalidate
+                  - !Ref SecDocPasswordKey
+                  - !Ref SecVerification
+                  - !Ref SecUnsubscribeJwt
+                  - !Ref SecCron
+                  - !Ref SecOidcClient
+                  - !Ref SecSmtpUser
+                  - !Ref SecSmtpPassword
+              - Sid: SecretsKms
+                Effect: Allow
+                Action: kms:Decrypt
+                Resource: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-kms-arn' }
+                Condition: { StringEquals: { 'kms:ViaService': !Sub 'secretsmanager.${AWS::Region}.amazonaws.com' } }
+      Tags: [{ Key: Project, Value: cyntrolx }]
+
+  # The app's own AWS identity: the documents bucket and nothing else (presigned URLs are
+  # signed with it). The migrate task gets no task role.
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${NamePrefix}-task'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: 'sts:AssumeRole'
+            Condition:
+              ArnLike: { 'aws:SourceArn': !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:*' }
+              StringEquals: { 'aws:SourceAccount': !Ref 'AWS::AccountId' }
+      Policies:
+        - PolicyName: documents-bucket
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: Objects
+                Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject, s3:AbortMultipartUpload, s3:ListMultipartUploadParts]
+                Resource: !Sub '${DocumentsBucket.Arn}/*'
+              - Sid: Bucket
+                Effect: Allow
+                Action: [s3:ListBucket, s3:ListBucketMultipartUploads]
+                Resource: !GetAtt DocumentsBucket.Arn
+              # SSE-KMS: S3 calls KMS as whoever signed the (presigned) request, so the role
+              # needs these two on the foundation key - only via S3 and only for this bucket.
+              - Sid: BucketKms
+                Effect: Allow
+                Action: [kms:GenerateDataKey, kms:Decrypt]
+                Resource: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-kms-arn' }
+                Condition:
+                  StringEquals: { 'kms:ViaService': !Sub 's3.${AWS::Region}.amazonaws.com' }
+                  StringLike: { 'kms:EncryptionContext:aws:s3:arn': [!GetAtt DocumentsBucket.Arn, !Sub '${DocumentsBucket.Arn}/*'] }
+      Tags: [{ Key: Project, Value: cyntrolx }]
+
+  # ---------------- Load balancer ----------------
+  Alb:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    DependsOn: AlbPrereqs
+    Properties:
+      Name: !Sub '${NamePrefix}-alb'
+      Scheme: internet-facing
+      Type: application
+      SecurityGroups: [!Ref AlbSg]
+      Subnets: !Split [',', { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-public-subnets' }]
+      LoadBalancerAttributes:
+        - { Key: routing.http.drop_invalid_header_fields.enabled, Value: 'true' }
+        - { Key: routing.http.desync_mitigation_mode, Value: strictest }
+        - { Key: idle_timeout.timeout_seconds, Value: '120' }
+        # Like cyntrolx-alb: disable before deleting the stack.
+        - { Key: deletion_protection.enabled, Value: 'true' }
+        - { Key: access_logs.s3.enabled, Value: !If [AlbLogs, 'true', 'false'] }
+        - !If [AlbLogs, { Key: access_logs.s3.bucket, Value: !Ref AlbLogsBucket }, !Ref 'AWS::NoValue']
+        - !If [AlbLogs, { Key: access_logs.s3.prefix, Value: alb }, !Ref 'AWS::NoValue']
+      Tags: [{ Key: Project, Value: cyntrolx }]
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-vpc' }
+      Port: 3000
+      Protocol: HTTP
+      ProtocolVersion: HTTP1
+      TargetType: ip
+      HealthCheckProtocol: HTTP
+      HealthCheckPath: /api/health      # runs SELECT 1, so a DB outage marks every target unhealthy
+      Matcher: { HttpCode: '200' }
+      HealthCheckIntervalSeconds: 15
+      HealthCheckTimeoutSeconds: 5
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      TargetGroupAttributes:
+        - { Key: deregistration_delay.timeout_seconds, Value: '30' }
+      Tags: [{ Key: Project, Value: cyntrolx }]
+  HttpListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref Alb
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: redirect
+          RedirectConfig: { Protocol: HTTPS, Port: '443', StatusCode: HTTP_301 }
+  HttpsListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref Alb
+      Port: 443
+      Protocol: HTTPS
+      SslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
+      Certificates: [{ CertificateArn: !Ref CertificateArn }]
+      # cloudfront mode = the 04-compute origin lock: default 403, OriginRule forwards.
+      DefaultActions: !If
+        - LockToCloudFront
+        - - Type: fixed-response
+            FixedResponseConfig: { StatusCode: '403', ContentType: text/plain, MessageBody: Forbidden }
+        - - Type: forward
+            TargetGroupArn: !Ref TargetGroup
+  OriginRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Condition: LockToCloudFront
+    Properties:
+      ListenerArn: !Ref HttpsListener
+      Priority: 1
+      Conditions:
+        - Field: http-header
+          HttpHeaderConfig:
+            HttpHeaderName: !Ref OriginVerifyHeaderName
+            Values: [!Sub '{{resolve:secretsmanager:${SecOriginVerify}:SecretString}}']
+      Actions: [{ Type: forward, TargetGroupArn: !Ref TargetGroup }]
+  # The target group must be attached to a listener before the service is created; in
+  # cloudfront mode that happens through OriginRule (conditional, so not a DependsOn).
+  ServicePrereqs:
+    Type: AWS::CloudFormation::WaitConditionHandle
+    Metadata:
+      Listener: !Ref HttpsListener
+      OriginRule: !If [LockToCloudFront, !Ref OriginRule, '']
+
+  # ---------------- Task definitions ----------------
+  # The image entrypoint builds POSTGRES_PRISMA_URL(_NON_POOLING) and REDIS_URL (rediss://) from
+  # the DB_* / REDIS_* parts below; URLs containing secrets are never assembled here.
+  # Root filesystem: writable by default because Next writes .next/cache at runtime. With
+  # ReadOnlyRootFilesystem=true, /tmp and /app/.next/cache become ephemeral task volumes.
+  WebTaskDef:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub '${NamePrefix}-web'
+      Cpu: !Ref WebCpu
+      Memory: !Ref WebMemory
+      NetworkMode: awsvpc
+      RequiresCompatibilities: [FARGATE]
+      RuntimePlatform: { CpuArchitecture: !Ref CpuArchitecture, OperatingSystemFamily: LINUX }
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      Volumes: !If [ReadOnlyFs, [{ Name: tmp }, { Name: next-cache }], !Ref 'AWS::NoValue']
+      ContainerDefinitions:
+        - Name: web
+          Image: !Ref ImageUri
+          Essential: true
+          Command: [web]
+          PortMappings: [{ ContainerPort: 3000, Protocol: tcp }]
+          ReadonlyRootFilesystem: !If [ReadOnlyFs, true, false]
+          MountPoints: !If
+            - ReadOnlyFs
+            - - { SourceVolume: tmp, ContainerPath: /tmp }
+              - { SourceVolume: next-cache, ContainerPath: /app/.next/cache }
+            - !Ref 'AWS::NoValue'
+          # No container health check: the ALB health check is authoritative (curl may not exist).
+          LinuxParameters: { InitProcessEnabled: true, Capabilities: { Drop: [ALL] } }
+          StopTimeout: 30
+          Environment:
+            - { Name: NODE_ENV, Value: production }
+            - { Name: PORT, Value: '3000' }
+            - { Name: HOSTNAME, Value: '0.0.0.0' }
+            - { Name: NEXTAUTH_URL, Value: !Sub 'https://${DomainName}' }
+            - { Name: NEXT_PUBLIC_BASE_URL, Value: !Sub 'https://${DomainName}' }
+            - { Name: DB_HOST, Value: !GetAtt Database.Endpoint.Address }
+            - { Name: DB_PORT, Value: '5432' }
+            - { Name: DB_NAME, Value: !Ref DbName }
+            - { Name: DB_USER, Value: !Ref DbUser }
+            - { Name: REDIS_HOST, Value: !GetAtt Redis.PrimaryEndPoint.Address }
+            - { Name: REDIS_PORT, Value: '6379' }
+            - { Name: REDIS_TLS, Value: 'true' }
+            - { Name: STORAGE_S3_BUCKET, Value: !Ref DocumentsBucket }
+            - { Name: STORAGE_S3_REGION, Value: !Ref 'AWS::Region' }
+            - { Name: OIDC_ISSUER, Value: !Ref OidcIssuer }
+            - { Name: OIDC_CLIENT_ID, Value: !Ref OidcClientId }
+            - { Name: OIDC_PROVIDER_NAME, Value: !Ref OidcProviderName }
+            - { Name: OIDC_TENANT_CLAIM, Value: !Ref OidcTenantClaim }
+            - { Name: OIDC_TENANT_NAME_CLAIM, Value: !Ref OidcTenantNameClaim }
+            - { Name: OIDC_REQUIRE_TENANT, Value: !Ref OidcRequireTenant }
+            - !If [HasRoleClaim, { Name: OIDC_ROLE_CLAIM, Value: !Ref OidcRoleClaim }, !Ref 'AWS::NoValue']
+            - !If [HasAdminValues, { Name: OIDC_ADMIN_VALUES, Value: !Ref OidcAdminValues }, !Ref 'AWS::NoValue']
+            - { Name: SMTP_HOST, Value: !Ref SmtpHost }
+            - { Name: SMTP_PORT, Value: !Ref SmtpPort }
+            - { Name: SMTP_FROM, Value: !Ref SmtpFrom }
+            - { Name: SMTP_FROM_NAME, Value: !Ref SmtpFromName }
+            # The ALB appends one X-Forwarded-For hop; CloudFront in front adds a second.
+            - { Name: TRUSTED_PROXY_HOPS, Value: !If [LockToCloudFront, '2', '1'] }
+            - { Name: TRUST_PROXY_GEO_HEADERS, Value: !Ref TrustProxyGeoHeaders }
+            - { Name: NEXT_PUBLIC_SOURCE_URL, Value: !Ref SourceUrl }
+            - !If [HasSupportEmail, { Name: NEXT_PUBLIC_SUPPORT_EMAIL, Value: !Ref SupportEmail }, !Ref 'AWS::NoValue']
+            - { Name: JOBS_CONCURRENCY, Value: !Ref JobsConcurrency }
+            - { Name: RUN_WORKER, Value: 'true' }
+          Secrets:
+            - { Name: DB_PASSWORD, ValueFrom: !Sub '${SecDb}:password::' }
+            - { Name: REDIS_AUTH_TOKEN, ValueFrom: !Ref SecRedisAuth }
+            - { Name: NEXTAUTH_SECRET, ValueFrom: !Ref SecNextAuth }
+            - { Name: INTERNAL_API_KEY, ValueFrom: !Ref SecInternalApiKey }
+            - { Name: REVALIDATE_TOKEN, ValueFrom: !Ref SecRevalidate }
+            - { Name: NEXT_PRIVATE_DOCUMENT_PASSWORD_KEY, ValueFrom: !Ref SecDocPasswordKey }
+            - { Name: NEXT_PRIVATE_VERIFICATION_SECRET, ValueFrom: !Ref SecVerification }
+            - { Name: NEXT_PRIVATE_UNSUBSCRIBE_JWT_SECRET, ValueFrom: !Ref SecUnsubscribeJwt }
+            - { Name: CRON_SECRET, ValueFrom: !Ref SecCron }
+            - { Name: OIDC_CLIENT_SECRET, ValueFrom: !Ref SecOidcClient }
+            - { Name: SMTP_USER, ValueFrom: !Ref SecSmtpUser }
+            - { Name: SMTP_PASSWORD, ValueFrom: !Ref SecSmtpPassword }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: !Ref LogGroup, awslogs-region: !Ref 'AWS::Region', awslogs-stream-prefix: web }
+      Tags: [{ Key: Project, Value: cyntrolx }]
+
+  # One-shot schema migration (entrypoint "migrate" = prisma migrate deploy), run once per release
+  # BEFORE web moves to the new image: output MigrateRunTaskCommand is the exact aws ecs run-task
+  # (README, "Run migrations"). Only the DB/Redis parts the entrypoint's URL builder reads; no app
+  # secrets, no task role, no port, no load balancer.
+  MigrateTaskDef:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub '${NamePrefix}-migrate'
+      Cpu: '512'
+      Memory: '1024'
+      NetworkMode: awsvpc
+      RequiresCompatibilities: [FARGATE]
+      RuntimePlatform: { CpuArchitecture: !Ref CpuArchitecture, OperatingSystemFamily: LINUX }
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      ContainerDefinitions:
+        - Name: migrate
+          Image: !If [HasMigrateImage, !Ref MigrateImageUri, !Ref ImageUri]
+          Essential: true
+          Command: [migrate]
+          LinuxParameters: { InitProcessEnabled: true, Capabilities: { Drop: [ALL] } }
+          Environment:
+            - { Name: NODE_ENV, Value: production }
+            - { Name: DB_HOST, Value: !GetAtt Database.Endpoint.Address }
+            - { Name: DB_PORT, Value: '5432' }
+            - { Name: DB_NAME, Value: !Ref DbName }
+            - { Name: DB_USER, Value: !Ref DbUser }
+            - { Name: REDIS_HOST, Value: !GetAtt Redis.PrimaryEndPoint.Address }
+            - { Name: REDIS_PORT, Value: '6379' }
+            - { Name: REDIS_TLS, Value: 'true' }
+            - { Name: RUN_WORKER, Value: 'false' }
+          Secrets:
+            - { Name: DB_PASSWORD, ValueFrom: !Sub '${SecDb}:password::' }
+            - { Name: REDIS_AUTH_TOKEN, ValueFrom: !Ref SecRedisAuth }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: !Ref LogGroup, awslogs-region: !Ref 'AWS::Region', awslogs-stream-prefix: migrate }
+      Tags: [{ Key: Project, Value: cyntrolx }]
+
+  # ---------------- Service ----------------
+  WebService:
+    Type: AWS::ECS::Service
+    DependsOn: ServicePrereqs
+    Properties:
+      ServiceName: !Sub '${NamePrefix}-web'
+      Cluster: !If [CreateCluster, !Ref Cluster, !Ref ExistingClusterName]
+      TaskDefinition: !Ref WebTaskDef
+      LaunchType: FARGATE
+      PlatformVersion: LATEST
+      DesiredCount: !Ref WebDesiredCount
+      HealthCheckGracePeriodSeconds: 60
+      PropagateTags: SERVICE
+      EnableECSManagedTags: true
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: DISABLED
+          Subnets: !Split [',', { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-private-subnets' }]
+          SecurityGroups: [!Ref TaskSg]
+      LoadBalancers:
+        - { ContainerName: web, ContainerPort: 3000, TargetGroupArn: !Ref TargetGroup }
+      Tags: [{ Key: Project, Value: cyntrolx }]
+
+  # ---------------- Alarms (11-alarms style: ALARM and OK to the topic) ----------------
+  AlarmWebDown:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasAlarms
+    Properties:
+      AlarmName: !Sub '${NamePrefix}-web-down'
+      AlarmDescription: !Sub 'No healthy web target for 3 minutes - https://${DomainName} is down. Check the ECS service (stopped-task reason), /ecs/${NamePrefix} and the database (/api/health queries it).'
+      Namespace: AWS/ApplicationELB
+      MetricName: HealthyHostCount
+      Dimensions:
+        - { Name: LoadBalancer, Value: !GetAtt Alb.LoadBalancerFullName }
+        - { Name: TargetGroup, Value: !GetAtt TargetGroup.TargetGroupFullName }
+      Statistic: Minimum
+      Period: 60
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 3
+      ComparisonOperator: LessThanThreshold
+      Threshold: 1
+      TreatMissingData: breaching
+      AlarmActions: [{ 'Fn::ImportValue': !Ref AlarmTopicExportName }]
+      OKActions: [{ 'Fn::ImportValue': !Ref AlarmTopicExportName }]
+  AlarmTarget5xx:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasAlarms
+    Properties:
+      AlarmName: !Sub '${NamePrefix}-web-5xx'
+      AlarmDescription: !Sub 'More than 10 app 5xx responses in 5 minutes. Search /ecs/${NamePrefix} (streams web/).'
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_Target_5XX_Count
+      Dimensions:
+        - { Name: LoadBalancer, Value: !GetAtt Alb.LoadBalancerFullName }
+        - { Name: TargetGroup, Value: !GetAtt TargetGroup.TargetGroupFullName }
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      ComparisonOperator: GreaterThanThreshold
+      Threshold: 10
+      TreatMissingData: notBreaching
+      AlarmActions: [{ 'Fn::ImportValue': !Ref AlarmTopicExportName }]
+      OKActions: [{ 'Fn::ImportValue': !Ref AlarmTopicExportName }]
+  AlarmAlb5xx:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasAlarms
+    Properties:
+      AlarmName: !Sub '${NamePrefix}-alb-5xx'
+      AlarmDescription: 'The ALB itself returned 5+ 502/503/504 in 5 minutes - tasks unreachable, restarting or timing out.'
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_ELB_5XX_Count
+      Dimensions:
+        - { Name: LoadBalancer, Value: !GetAtt Alb.LoadBalancerFullName }
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Threshold: 5
+      TreatMissingData: notBreaching
+      AlarmActions: [{ 'Fn::ImportValue': !Ref AlarmTopicExportName }]
+      OKActions: [{ 'Fn::ImportValue': !Ref AlarmTopicExportName }]
+  AlarmWebMemory:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasAlarms
+    Properties:
+      AlarmName: !Sub '${NamePrefix}-web-memory-high'
+      AlarmDescription: 'Web memory over 90% for 15 minutes (jobs run in-process). Raise WebMemory or lower JobsConcurrency.'
+      Namespace: AWS/ECS
+      MetricName: MemoryUtilization
+      Dimensions:
+        - { Name: ClusterName, Value: !If [CreateCluster, !Ref Cluster, !Ref ExistingClusterName] }
+        - { Name: ServiceName, Value: !GetAtt WebService.Name }
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 3
+      ComparisonOperator: GreaterThanThreshold
+      Threshold: 90
+      TreatMissingData: notBreaching
+      AlarmActions: [{ 'Fn::ImportValue': !Ref AlarmTopicExportName }]
+      OKActions: [{ 'Fn::ImportValue': !Ref AlarmTopicExportName }]
+  AlarmDbCpu:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasAlarms
+    Properties:
+      AlarmName: !Sub '${NamePrefix}-db-cpu-high'
+      AlarmDescription: !Sub 'Postgres ${NamePrefix}-pg CPU over 85% for 15 minutes. Check Performance Insights.'
+      Namespace: AWS/RDS
+      MetricName: CPUUtilization
+      Dimensions: [{ Name: DBInstanceIdentifier, Value: !Ref Database }]
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 3
+      ComparisonOperator: GreaterThanThreshold
+      Threshold: 85
+      TreatMissingData: notBreaching
+      AlarmActions: [{ 'Fn::ImportValue': !Ref AlarmTopicExportName }]
+      OKActions: [{ 'Fn::ImportValue': !Ref AlarmTopicExportName }]
+  AlarmDbStorage:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasAlarms
+    Properties:
+      AlarmName: !Sub '${NamePrefix}-db-storage-low'
+      AlarmDescription: !Sub 'Postgres ${NamePrefix}-pg has under 2 GiB free (autoscaling stops at DbMaxAllocatedStorage).'
+      Namespace: AWS/RDS
+      MetricName: FreeStorageSpace
+      Dimensions: [{ Name: DBInstanceIdentifier, Value: !Ref Database }]
+      Statistic: Minimum
+      Period: 300
+      EvaluationPeriods: 1
+      ComparisonOperator: LessThanThreshold
+      Threshold: 2147483648
+      TreatMissingData: notBreaching
+      AlarmActions: [{ 'Fn::ImportValue': !Ref AlarmTopicExportName }]
+      OKActions: [{ 'Fn::ImportValue': !Ref AlarmTopicExportName }]
+  AlarmRedisMemory:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasAlarms
+    Properties:
+      AlarmName: !Sub '${NamePrefix}-redis-memory-high'
+      AlarmDescription: 'Redis over 80% full for 10 minutes. With noeviction a full Redis rejects new jobs; check the worker drains or raise RedisNodeType.'
+      Namespace: AWS/ElastiCache
+      MetricName: DatabaseMemoryUsagePercentage
+      Dimensions: [{ Name: CacheClusterId, Value: !Sub '${Redis}-001' }]
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 2
+      ComparisonOperator: GreaterThanThreshold
+      Threshold: 80
+      TreatMissingData: notBreaching
+      AlarmActions: [{ 'Fn::ImportValue': !Ref AlarmTopicExportName }]
+      OKActions: [{ 'Fn::ImportValue': !Ref AlarmTopicExportName }]
+
+Outputs:
+  AlbDnsName:
+    Description: CNAME/alias target for DomainName (public mode) or for the CloudFront origin hostname (cloudfront mode)
+    Value: !GetAtt Alb.DNSName
+    Export: { Name: !Sub '${NamePrefix}-alb-dns' }
+  AlbHostedZoneId:
+    Description: For a Route 53 alias record
+    Value: !GetAtt Alb.CanonicalHostedZoneID
+  ClusterName:
+    Value: !If [CreateCluster, !Ref Cluster, !Ref ExistingClusterName]
+  ServiceName:
+    Value: !GetAtt WebService.Name
+  MigrateTaskDefinitionArn:
+    Value: !Ref MigrateTaskDef
+  MigrateRunTaskCommand:
+    Description: Run once per release before the web service moves to the new image (README)
+    Value: !Sub
+      - "aws ecs run-task --region ${AWS::Region} --cluster ${C} --launch-type FARGATE --task-definition ${MigrateTaskDef} --started-by migrate --network-configuration 'awsvpcConfiguration={subnets=[${S}],securityGroups=[${TaskSg}],assignPublicIp=DISABLED}' --query 'tasks[0].taskArn' --output text"
+      - C: !If [CreateCluster, !Ref Cluster, !Ref ExistingClusterName]
+        S: { 'Fn::ImportValue': !Sub '${FoundationExportPrefix}-private-subnets' }
+  DocumentsBucketName:
+    Value: !Ref DocumentsBucket
+    Export: { Name: !Sub '${NamePrefix}-bucket' }
+  LogGroupName:
+    Value: !Ref LogGroup
+  TaskSecurityGroupId:
+    Value: !Ref TaskSg
+  EcrRepositoryUri:
+    Condition: CreateEcrRepo
+    Value: !GetAtt Repo.RepositoryUri
+  OriginVerifySecretArn:
+    Condition: LockToCloudFront
+    Description: ARN only. The CloudFront origin custom header reads it with a secretsmanager dynamic reference.
+    Value: !Ref SecOriginVerify

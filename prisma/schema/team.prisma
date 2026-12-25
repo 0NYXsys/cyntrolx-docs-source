@@ -41,7 +41,11 @@ model Team {
   taskLists TaskList[]
   tasks     Task[]
 
-  plan           String    @default("free")
+  // CyntrolX Docs: tenant identifier from the OIDC provider. A team is created
+  // for a tenant on first sign-in and members are attached by this value.
+  oidcTenant String? @unique
+
+  plan           String    @default("datarooms-unlimited")
   stripeId       String?   @unique // Stripe customer ID
   subscriptionId String?   @unique // Stripe subscription ID
   startsAt       DateTime? // Stripe subscription start date

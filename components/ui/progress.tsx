@@ -47,9 +47,14 @@ const Progress = React.forwardRef<
         <div className="absolute inset-0 flex items-center justify-center py-2">
           <div className="absolute inset-0 flex items-center justify-center gap-x-2 overflow-hidden bg-destructive text-destructive-foreground">
             <span className="text-xs">{text}</span>
-            <a href="mailto:support@papermark.com" title="Contact Support">
-              <HelpCircleIcon className="size-4" />
-            </a>
+            {process.env.NEXT_PUBLIC_SUPPORT_EMAIL ? (
+              <a
+                href={`mailto:${process.env.NEXT_PUBLIC_SUPPORT_EMAIL}`}
+                title="Contact support"
+              >
+                <HelpCircleIcon className="size-4" />
+              </a>
+            ) : null}
           </div>
         </div>
       ) : null}

@@ -49,7 +49,7 @@ export function AddGroupModal({
 
     const validation = addGroupSchema.safeParse({ name: groupName });
     if (!validation.success) {
-      return toast.error(validation.error.errors[0].message);
+      return toast.error(validation.error.issues[0].message);
     }
 
     setLoading(true);

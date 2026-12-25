@@ -1,4 +1,4 @@
-import { logger, schemaTask } from "@trigger.dev/sdk";
+import { logger, schemaTask } from "@/cx/jobs";
 import { z } from "zod";
 
 import prisma from "@/lib/prisma";
@@ -258,7 +258,7 @@ export const sendDataroomChangeNotificationTask = schemaTask({
         if (link.domainId && link.domainSlug && link.slug) {
           linkUrl = `https://${link.domainSlug}/${link.slug}`;
         } else {
-          linkUrl = `${process.env.NEXT_PUBLIC_MARKETING_URL}/view/${link.id}`;
+          linkUrl = `${process.env.NEXT_PUBLIC_BASE_URL}/view/${link.id}`;
         }
 
         return {

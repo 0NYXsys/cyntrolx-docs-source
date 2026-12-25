@@ -1,7 +1,6 @@
 import { useState } from "react";
 
 import { useTeam } from "@/context/team-context";
-import { useUninvitedMembers } from "@/ee/features/dataroom-invitations/lib/swr/use-dataroom-invitations";
 import {
   MailCheckIcon,
   MoreHorizontalIcon,
@@ -41,7 +40,6 @@ import {
 import { TimestampTooltip } from "@/components/ui/timestamp-tooltip";
 import { VisitorAvatar } from "@/components/visitors/visitor-avatar";
 
-import { InviteViewersModal } from "../../../ee/features/dataroom-invitations/components/invite-viewers-modal";
 import { AddGroupMemberModal } from "./add-member-modal";
 
 export default function GroupMemberTable({
@@ -56,19 +54,8 @@ export default function GroupMemberTable({
   const { dataroom } = useDataroom();
   const { viewerGroupMembers, viewerGroupDomains, viewerGroupAllowAll } =
     useDataroomGroup();
-  const {
-    uninvitedCount,
-    uninvitedEmails,
-    mutate: mutateUninvited,
-  } = useUninvitedMembers(dataroomId, groupId);
-  const { isDatarooms, isDataroomsPlus, isTrial } = usePlan();
-  const { isFeatureEnabled } = useFeatureFlags();
-  const canInviteViewers =
-    isDataroomsPlus ||
-    ((isDatarooms || isTrial) && isFeatureEnabled("dataroomInvitations"));
 
   const [addMembersOpen, setAddMembersOpen] = useState<boolean>(false);
-  const [inviteOpen, setInviteOpen] = useState<boolean>(false);
 
   const groupKey = teamId
     ? `/api/teams/${teamId}/datarooms/${dataroomId}/groups/${groupId}`
@@ -190,20 +177,6 @@ export default function GroupMemberTable({
               >
                 <PlusCircleIcon className="h-4 w-4" />
                 Add members
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setInviteOpen(true)}
-                className="relative h-8 gap-1"
-              >
-                <SendIcon className="h-4 w-4" />
-                Invite via email
-                {canInviteViewers && uninvitedCount > 0 ? (
-                  <Badge variant="notification" className="ml-1">
-                    {uninvitedCount}
-                  </Badge>
-                ) : null}
               </Button>
             </div>
           </div>
@@ -371,26 +344,6 @@ export default function GroupMemberTable({
         groupId={groupId}
         open={addMembersOpen}
         setOpen={setAddMembersOpen}
-      />
-      <InviteViewersModal
-        open={inviteOpen}
-        setOpen={(next) => {
-          setInviteOpen(next);
-          if (!next) {
-            mutateUninvited();
-          }
-        }}
-        dataroomId={dataroomId}
-        dataroomName={dataroom?.name ?? "this dataroom"}
-        groupId={groupId}
-        defaultEmails={uninvitedEmails}
-        canSend={canInviteViewers}
-        onSuccess={() => {
-          if (groupKey) {
-            mutate(groupKey);
-          }
-          mutateUninvited();
-        }}
       />
     </>
   );

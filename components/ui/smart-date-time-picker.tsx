@@ -122,7 +122,7 @@ export function SmartDateTimePicker({
         <div className="flex items-center gap-2">
           <label
             htmlFor={`${id}-datetime`}
-            className="block text-sm font-medium text-neutral-700"
+            className="block text-sm font-medium text-foreground"
           >
             {label}
           </label>
@@ -130,9 +130,9 @@ export function SmartDateTimePicker({
       )}
       <div
         className={cn(
-          "mt-2 flex w-full items-center justify-between rounded-md border border-neutral-300",
-          "bg-white shadow-sm transition-all focus-within:border-neutral-800",
-          "focus-within:outline-none focus-within:ring-1 focus-within:ring-neutral-500",
+          "mt-2 flex w-full items-center justify-between rounded-md border border-input",
+          "bg-background shadow-sm transition-all focus-within:border-ring",
+          "focus-within:outline-none focus-within:ring-1 focus-within:ring-ring",
         )}
       >
         <input
@@ -146,7 +146,7 @@ export function SmartDateTimePicker({
           onChange={(e) => {
             inputRef.current!.value = e.target.value;
           }}
-          className="flex-1 border-none bg-transparent text-neutral-900 placeholder-neutral-400 focus:outline-none focus:ring-0 sm:text-sm"
+          className="flex-1 border-none bg-transparent text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-0 sm:text-sm"
         />
         {showCalendarIcon && (
           <input
@@ -155,7 +155,7 @@ export function SmartDateTimePicker({
             required={required}
             value={value ? getDateTimeLocal(value) : ""}
             onChange={handleCalendarChange}
-            className="w-[40px] border-none bg-transparent text-neutral-500 focus:outline-none focus:ring-0 sm:text-sm"
+            className="w-[40px] border-none bg-transparent text-muted-foreground focus:outline-none focus:ring-0 sm:text-sm [color-scheme:light] dark:[color-scheme:dark]"
           />
         )}
       </div>

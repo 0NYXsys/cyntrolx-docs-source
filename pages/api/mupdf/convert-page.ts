@@ -1,8 +1,9 @@
 import { NextApiRequest, NextApiResponse } from "next";
+import { assertStorageUrl } from "@/cx/storage/url-guard";
 
 import { DocumentPage } from "@prisma/client";
-import { get } from "@vercel/edge-config";
-import { waitUntil } from "@vercel/functions";
+import { blockedLinkKeywords } from "@/cx/settings";
+import { waitUntil } from "@/cx/background";
 import * as mupdf from "mupdf";
 
 import { putFileServer } from "@/lib/files/put-file-server";
@@ -44,7 +45,8 @@ export default async (req: NextApiRequest, res: NextApiResponse) => {
     // Fetch the PDF data
     let response: Response;
     try {
-      response = await fetch(url);
+      // CyntrolX Docs: only the install's storage may be fetched (SSRF guard).
+      response = await fetch(assertStorageUrl(url).toString());
     } catch (error) {
       log({
         message: `Failed to fetch PDF in conversion process with error: \n\n Error: ${error} \n\n \`Metadata: {teamId: ${teamId}, documentVersionId: ${documentVersionId}, pageNumber: ${pageNumber}}\``,
@@ -173,7 +175,7 @@ export default async (req: NextApiRequest, res: NextApiResponse) => {
     // Check embedded links for blocked keywords (skip for trusted teams)
     if (embeddedLinks.length > 0 && !trustedTeam) {
       try {
-        const keywords = await get("keywords");
+        const keywords = blockedLinkKeywords();
         if (Array.isArray(keywords) && keywords.length > 0) {
           for (const link of embeddedLinks) {
             if (link.href) {

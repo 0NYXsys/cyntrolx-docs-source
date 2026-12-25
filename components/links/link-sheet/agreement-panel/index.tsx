@@ -10,7 +10,6 @@ import {
 
 import { useTeam } from "@/context/team-context";
 import { Agreement } from "@prisma/client";
-import { useRealtimeRun } from "@trigger.dev/react-hooks";
 import { toast } from "sonner";
 import { mutate } from "swr";
 import { z } from "zod";
@@ -32,7 +31,6 @@ import {
 } from "@/lib/signing/template-upload";
 import { getSupportedContentType } from "@/lib/utils/get-content-type";
 
-import SigningTemplateAuthoring from "@/components/agreements/signing-template-authoring";
 import DocumentUpload from "@/components/document-upload";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -81,7 +79,7 @@ const initialData = {
   name: "",
   link: "",
   textContent: "",
-  contentType: "SIGNING",
+  contentType: "LINK",
   requireName: true,
 };
 
@@ -176,7 +174,7 @@ export default function AgreementSheet({
 
   useEffect(() => {
     if (editAgreement) {
-      const contentType = editAgreement.contentType || "SIGNING";
+      const contentType = editAgreement.contentType || "LINK";
       setData({
         name: editAgreement.name || "",
         link: contentType === "LINK" ? editAgreement.content || "" : "",
@@ -189,7 +187,7 @@ export default function AgreementSheet({
         name: defaultData.name || "",
         link: defaultData.link || "",
         textContent: defaultData.textContent || "",
-        contentType: defaultData.contentType || "SIGNING",
+        contentType: defaultData.contentType || "LINK",
         requireName: defaultData.requireName ?? true,
       });
     }
@@ -237,7 +235,7 @@ export default function AgreementSheet({
       setIsUrlValid(true);
     } catch (error) {
       if (error instanceof z.ZodError) {
-        setUrlError(error.errors[0]?.message || "Invalid URL");
+        setUrlError(error.issues[0]?.message || "Invalid URL");
         setIsUrlValid(false);
       }
     }
@@ -363,10 +361,11 @@ export default function AgreementSheet({
 
   // Realtime is the fast path for progress + completion, but it is best-effort:
   // the polling fallback below is the authoritative driver of finalize/fail.
-  const { run: signingSetupRun } = useRealtimeRun(signingRun?.runId, {
-    accessToken: signingRun?.accessToken,
-    enabled: !!signingRun,
-  });
+  // CyntrolX Docs: e-signature agreements are not available, so no signing
+  // setup run is ever started or observed.
+  const signingSetupRun = undefined as
+    | { id?: string; status?: string; metadata?: Record<string, unknown> }
+    | undefined;
 
   const failSigningRun = useCallback(
     async (run: PendingSigningRun, message: string) => {
@@ -677,7 +676,7 @@ export default function AgreementSheet({
           const linkId = document.links[0].id;
           setData((prevData) => ({
             ...prevData,
-            link: `https://www.papermark.com/view/${linkId}`,
+            link: `${process.env.NEXT_PUBLIC_BASE_URL}/view/${linkId}`,
           }));
         }
       } catch (error) {
@@ -734,7 +733,7 @@ export default function AgreementSheet({
         agreementUrlSchema.parse(data.link);
       } catch (error) {
         if (error instanceof z.ZodError) {
-          toast.error(error.errors[0]?.message || "Please enter a valid URL");
+          toast.error(error.issues[0]?.message || "Please enter a valid URL");
           return;
         }
       }
@@ -987,13 +986,9 @@ export default function AgreementSheet({
           </div>
         ) : showSigningAuthoring ? (
           <div className="flex min-h-0 flex-1 flex-col pt-4">
-            <SigningTemplateAuthoring
-              host={signingSetup.host}
-              presignToken={signingSetup.presignToken}
-              externalId={signingSetup.externalId}
-              envelopeId={signingSetup.envelopeId}
-              onEnvelopeSaved={handleEnvelopeSaved}
-            />
+            <p className="text-sm text-muted-foreground">
+              E-signature agreements are not available in this installation.
+            </p>
           </div>
         ) : showSigningSetupLoader ? (
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 pt-4 text-sm text-muted-foreground">
@@ -1054,12 +1049,6 @@ export default function AgreementSheet({
                       disabled={isOnlyView || isEditing}
                       className="flex flex-col space-y-2"
                     >
-                      <div className="flex items-center space-x-2">
-                        <RadioGroupItem value="SIGNING" id="signing-type" />
-                        <Label htmlFor="signing-type">
-                          Embedded signature flow
-                        </Label>
-                      </div>
                       <div className="flex items-center space-x-2">
                         <RadioGroupItem value="LINK" id="link-type" />
                         <Label htmlFor="link-type">Legacy link document</Label>
@@ -1142,7 +1131,7 @@ export default function AgreementSheet({
                         required
                         autoComplete="off"
                         data-1p-ignore
-                        placeholder="https://www.papermark.com/nda"
+                        placeholder="https://example.com/nda"
                         value={data.link}
                         onChange={(event) => {
                           const newValue = event.target.value;

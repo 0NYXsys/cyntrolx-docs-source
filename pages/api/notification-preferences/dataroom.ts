@@ -126,7 +126,7 @@ export default async function handle(
       .json({ message: "Notification preferences updated successfully." });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return res.status(400).json({ message: "Invalid request body", errors: error.errors });
+      return res.status(400).json({ message: "Invalid request body", errors: error.issues });
     }
     console.error("Failed to update notification preferences:", error);
     return res.status(500).json({ message: "Internal server error" });

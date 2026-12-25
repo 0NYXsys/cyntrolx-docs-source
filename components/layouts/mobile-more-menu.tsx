@@ -4,7 +4,7 @@ import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
 
 import { useTeam } from "@/context/team-context";
-import { PlanEnum } from "@/ee/stripe/constants";
+import { PlanEnum } from "@/cx/plan";
 import {
   BrushIcon,
   ChevronDownIcon,
@@ -17,14 +17,13 @@ import { useIsAdmin } from "@/lib/hooks/use-is-admin";
 import { useSelfMembership } from "@/lib/hooks/use-self-membership";
 import { usePlan } from "@/lib/swr/use-billing";
 import useLimits from "@/lib/swr/use-limits";
-import { useSlackIntegration } from "@/lib/swr/use-slack-integration";
 import { Team } from "@/lib/types";
 import { cn, nFormatter } from "@/lib/utils";
 
 import { UpgradePlanModal } from "@/components/billing/upgrade-plan-modal";
+import { SourceLink } from "@/components/shared/source-link";
 import { Progress } from "@/components/ui/progress";
 
-import { SlackIcon } from "../shared/icons/slack-icon";
 import { MobileTeamSwitcher } from "./mobile-team-switcher";
 
 interface MobileMoreMenuProps {
@@ -40,9 +39,6 @@ export function MobileMoreMenu({ open, onClose }: MobileMoreMenuProps) {
   const { isAdmin } = useIsAdmin();
   // Scoped members can't reach team-wide areas (visitors, branding, settings).
   const { isDataroomMember } = useSelfMembership();
-  const { integration: slackIntegration } = useSlackIntegration({
-    enabled: !!currentTeam?.id,
-  });
   const [settingsExpanded, setSettingsExpanded] = useState(() =>
     router.pathname.includes("settings"),
   );
@@ -73,12 +69,10 @@ export function MobileMoreMenu({ open, onClose }: MobileMoreMenuProps) {
   const settingsSubItems = [
     { label: "General", href: "/settings/general" },
     { label: "Team", href: "/settings/people" },
-    { label: "Domains", href: "/settings/domains" },
     { label: "Notifications", href: "/settings/notifications" },
-    { label: "Webhooks", href: "/settings/webhooks" },
-    { label: "Slack", href: "/settings/slack" },
-    ...(isAdmin ? [{ label: "Security", href: "/settings/security" }] : []),
-    { label: "Billing", href: "/settings/billing" },
+    { label: "Link presets", href: "/settings/presets" },
+    { label: "Agreements", href: "/settings/agreements" },
+    { label: "Tags", href: "/settings/tags" },
   ];
 
   return (
@@ -133,19 +127,6 @@ export function MobileMoreMenu({ open, onClose }: MobileMoreMenuProps) {
                 </Link>
               )}
 
-              <Link
-                href="/branding"
-                onClick={onClose}
-                className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors",
-                  router.pathname.includes("branding")
-                    ? "bg-muted text-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
-              >
-                <BrushIcon className="h-5 w-5" />
-                Branding
-              </Link>
 
               {/* Settings with expandable sub-items */}
               <div>
@@ -190,16 +171,6 @@ export function MobileMoreMenu({ open, onClose }: MobileMoreMenuProps) {
                 )}
               </div>
 
-              {!slackIntegration && (
-                <Link
-                  href="/settings/slack"
-                  onClick={onClose}
-                  className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  <SlackIcon className="h-5 w-5" />
-                  Connect Slack
-                </Link>
-              )}
             </>
           )}
         </div>
@@ -250,28 +221,9 @@ export function MobileMoreMenu({ open, onClose }: MobileMoreMenuProps) {
           </div>
         )}
 
-        {isTrial && (
-          <div className="mt-4">
-            <Link
-              href="/settings/billing/upgrade?view=business-datarooms"
-              onClick={onClose}
-              className="flex w-full items-center justify-center rounded-lg bg-foreground px-4 py-3 text-sm font-medium text-background transition-colors hover:bg-foreground/90"
-            >
-              Upgrade Plan
-            </Link>
-          </div>
-        )}
-        {isFree && !isTrial && (
-          <div className="mt-4">
-            <Link
-              href="/settings/billing"
-              onClick={onClose}
-              className="flex w-full items-center justify-center rounded-lg bg-foreground px-4 py-3 text-sm font-medium text-background transition-colors hover:bg-foreground/90"
-            >
-              Upgrade Papermark
-            </Link>
-          </div>
-        )}
+        <div className="mt-6 px-3">
+          <SourceLink />
+        </div>
       </div>
     </div>
   );

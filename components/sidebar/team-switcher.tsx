@@ -2,8 +2,8 @@
 
 import * as React from "react";
 
-import { useLimits } from "@/ee/limits/swr-handler";
-import { PlanEnum } from "@/ee/stripe/constants";
+import { useLimits } from "@/cx/limits/use-limits";
+import { PlanEnum } from "@/cx/plan";
 import { ChevronsUpDown, UserRoundPlusIcon } from "lucide-react";
 
 import { useSelfMembership } from "@/lib/hooks/use-self-membership";

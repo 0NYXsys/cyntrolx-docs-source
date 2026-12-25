@@ -1,20 +1,14 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
+import { isTeamPausedById } from "@/cx/plan";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { Prisma } from "@prisma/client";
-import { waitUntil } from "@vercel/functions";
+import { waitUntil } from "@/cx/background";
 import { getServerSession } from "next-auth/next";
 
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
-import { sendLinkCreatedWebhook } from "@/lib/webhook/triggers/link-created";
-
-export const config = {
-  // in order to enable `waitUntil` function
-  supportsResponseStreaming: true,
-};
 
 export default async function handle(
   req: NextApiRequest,
@@ -198,16 +192,6 @@ export default async function handle(
         views: [],
       };
 
-      waitUntil(
-        sendLinkCreatedWebhook({
-          teamId,
-          data: {
-            link_id: newLink.id,
-            document_id: newLink.documentId,
-            dataroom_id: newLink.dataroomId,
-          },
-        }),
-      );
 
       return res.status(201).json(linkWithView);
     } catch (error) {

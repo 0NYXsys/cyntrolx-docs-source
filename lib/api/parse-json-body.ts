@@ -1,4 +1,4 @@
-import { ZodType, ZodTypeDef } from "zod";
+import type { ZodType } from "zod";
 
 /**
  * Reads and validates a route handler's JSON body.
@@ -7,9 +7,9 @@ import { ZodType, ZodTypeDef } from "zod";
  * 500 rather than the 400 the schema failure produces. Both paths are folded
  * into the same `safeParse` failure so the caller only has one to answer.
  */
-export async function parseJsonBody<TOut, TDef extends ZodTypeDef, TIn>(
+export async function parseJsonBody<TOut, TIn>(
   req: Request,
-  schema: ZodType<TOut, TDef, TIn>,
+  schema: ZodType<TOut, TIn>,
 ) {
   const body = await req.json().catch(() => undefined);
   return schema.safeParse(body);

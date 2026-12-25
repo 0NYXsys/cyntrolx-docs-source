@@ -2,7 +2,6 @@ import { useRouter } from "next/router";
 
 import { useEffect, useState } from "react";
 
-import { InviteViewersModal } from "@/ee/features/dataroom-invitations/components/invite-viewers-modal";
 import { CircleHelpIcon, SendIcon } from "lucide-react";
 
 import { usePlan } from "@/lib/swr/use-billing";
@@ -94,7 +93,6 @@ export default function DataroomParticipantsPage() {
               linkText="Learn more"
               content="Track who has accessed your data room."
               key="participants"
-              link="https://www.papermark.com/help/article/viewer-analytics"
             >
               <CircleHelpIcon className="h-4 w-4 shrink-0 text-muted-foreground hover:text-foreground" />
             </BadgeTooltip>
@@ -118,19 +116,6 @@ export default function DataroomParticipantsPage() {
                     inputClassName="h-10"
                   />
                 </div>
-                {isDataroomsPlus ? (
-                  <ButtonTooltip content="Invite via email">
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="h-10 w-10 shrink-0"
-                      onClick={() => setIsInviteModalOpen(true)}
-                    >
-                      <SendIcon className="h-4 w-4" />
-                      <span className="sr-only">Invite via email</span>
-                    </Button>
-                  </ButtonTooltip>
-                ) : null}
               </div>
             ) : null}
           </div>
@@ -162,16 +147,6 @@ export default function DataroomParticipantsPage() {
         </Tabs>
       </div>
 
-      {isDataroomsPlus ? (
-        <InviteViewersModal
-          open={isInviteModalOpen}
-          setOpen={setIsInviteModalOpen}
-          dataroomId={dataroom.id}
-          dataroomName={dataroom.name}
-          canSend
-          onSuccess={() => mutateParticipants()}
-        />
-      ) : null}
     </AppLayout>
   );
 }

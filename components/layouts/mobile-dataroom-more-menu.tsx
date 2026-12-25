@@ -5,8 +5,7 @@ import { useRouter } from "next/router";
 
 import { useEffect, useState } from "react";
 
-import { useRequestListFeatureEnabled } from "@/ee/features/request-lists/lib/use-request-list-feature";
-import { PlanEnum } from "@/ee/stripe/constants";
+import { PlanEnum } from "@/cx/plan";
 import {
   BarChart3Icon,
   BrushIcon,
@@ -60,7 +59,8 @@ export function MobileDataroomMoreMenu({
   const { isTrial } = usePlan();
   const { limits } = useLimits();
   const { dataroom } = useDataroom(dataroomId);
-  const isRequestListFeatureEnabled = useRequestListFeatureEnabled();
+  // CyntrolX Docs: request lists are an upstream enterprise feature.
+  const isRequestListFeatureEnabled = false;
   const [settingsExpanded, setSettingsExpanded] = useState(() =>
     router.pathname.includes("/settings"),
   );
@@ -111,7 +111,6 @@ export function MobileDataroomMoreMenu({
     { label: "General", href: `${base}/settings` },
     { label: "Introduction", href: `${base}/settings/introduction` },
     { label: "Notifications", href: `${base}/settings/notifications` },
-    { label: "Downloads", href: `${base}/settings/downloads` },
     { label: "File Permissions", href: `${base}/settings/file-permissions` },
   ];
 

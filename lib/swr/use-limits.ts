@@ -1,3 +1,3 @@
-import { useLimits } from "@/ee/limits/swr-handler";
+import { useLimits } from "@/cx/limits/use-limits";
 
 export default useLimits;

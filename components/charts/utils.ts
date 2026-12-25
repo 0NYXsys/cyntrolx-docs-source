@@ -97,7 +97,7 @@ export type Color =
 
 export const getColors = (versionNumbers: string[]): Color[] => {
   const colorArray = [
-    "emerald",
+    "violet",
     "teal",
     "gray",
     "orange",
@@ -128,7 +128,7 @@ export const getColors = (versionNumbers: string[]): Color[] => {
 export const getColorForVersion = (versionNumber: string): Color => {
   const versionIndex = parseInt(versionNumber.split(" ")[1]) - 1;
   const colorArray = [
-    "emerald",
+    "violet",
     "teal",
     "gray",
     "orange",

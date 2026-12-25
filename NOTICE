@@ -1,0 +1,36 @@
+CyntrolX Docs
+=============
+
+This is a MODIFIED VERSION of Papermark (https://github.com/mfts/papermark),
+Copyright (c) 2023-present Papermark, Inc., licensed under the GNU Affero
+General Public License version 3 (AGPL-3.0). See LICENSE.
+
+Modified by CyntrolX. First modification: 2026-11-14. The modifications are
+described in CHANGES.md and in the git history of this repository. Files that
+were changed carry a "Modified for CyntrolX Docs" or "CyntrolX Docs" note.
+
+As required by AGPL-3.0 section 13, every user of a deployment can obtain the
+corresponding source code through the "Source" link shown in the application
+(the URL is set with NEXT_PUBLIC_SOURCE_URL).
+
+Commercial code
+---------------
+The upstream repository also contains code under a separate commercial licence
+in the ee/ and app/(ee)/ directories. CyntrolX Docs does not include, use, copy
+or adapt that code. Those directories were removed; their LICENSE.md files are
+kept only as the upstream licence notices. The modules under cx/ and the other
+files marked as first-party were written for CyntrolX Docs and are licensed
+under AGPL-3.0.
+
+Trademarks
+----------
+"Papermark" is a name of its respective owner. CyntrolX Docs is not affiliated
+with or endorsed by Papermark, Inc. The CyntrolX name and logo belong to
+CyntrolX.
+
+Third-party components
+----------------------
+Third-party packages keep their own licences (see package.json and
+node_modules/*/LICENSE). The General Sans typeface in public/fonts is licensed
+by the Indian Type Foundry under the ITF Free Font License, not AGPL-3.0;
+check that licence before redistributing the font files.

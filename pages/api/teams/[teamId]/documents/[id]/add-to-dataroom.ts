@@ -1,11 +1,6 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import {
-  SUPPORTED_AI_CONTENT_TYPES,
-  addFileToVectorStoreTask,
-  processDocumentForAITask,
-} from "@/ee/features/ai/lib/trigger";
-import { waitUntil } from "@vercel/functions";
+import { waitUntil } from "@/cx/background";
 
 import { withTeamApi } from "@/lib/api/auth/with-session-team";
 import { assertDocumentAccess } from "@/lib/api/rbac/entitlements";
@@ -14,11 +9,6 @@ import { onDataroomDocumentsAttached } from "@/lib/dataroom/apply-default-permis
 import { errorhandler } from "@/lib/errorHandler";
 import { getFeatureFlags } from "@/lib/featureFlags";
 import prisma from "@/lib/prisma";
-
-export const config = {
-  // in order to enable `waitUntil` function
-  supportsResponseStreaming: true,
-};
 
 // POST /api/teams/:teamId/documents/:id/add-to-dataroom
 const postHandler = withTeamApi(
@@ -133,77 +123,6 @@ const postHandler = withTeamApi(
         schedule: waitUntil,
       });
 
-      // Auto-index document if dataroom has AI agents enabled
-      if (dataroom.agentsEnabled && dataroom.vectorStoreId) {
-        const primaryVersion = document.versions[0];
-        const contentType = primaryVersion?.contentType || "";
-
-        // Check if AI feature is enabled for the team
-        const features = await getFeatureFlags({ teamId });
-
-        if (
-          features.ai &&
-          primaryVersion &&
-          SUPPORTED_AI_CONTENT_TYPES.includes(contentType)
-        ) {
-          const filePath =
-            primaryVersion.originalFile && contentType !== "application/pdf"
-              ? primaryVersion.originalFile
-              : primaryVersion.file;
-
-          const fileMetadata = {
-            teamId: dataroom.teamId,
-            documentId: document.id,
-            documentName: document.name,
-            versionId: primaryVersion.id,
-            dataroomId: dataroom.id,
-            dataroomDocumentId: dataroomDocument.id,
-            dataroomFolderId: "root",
-          };
-
-          try {
-            // If document already has fileId, just add to vector store
-            if (primaryVersion.fileId) {
-              waitUntil(
-                addFileToVectorStoreTask.trigger({
-                  fileId: primaryVersion.fileId,
-                  vectorStoreId: dataroom.vectorStoreId,
-                  metadata: fileMetadata,
-                }),
-              );
-            } else {
-              // Trigger full processing
-              waitUntil(
-                processDocumentForAITask.trigger(
-                  {
-                    documentId: document.id,
-                    documentVersionId: primaryVersion.id,
-                    teamId: dataroom.teamId,
-                    vectorStoreId: dataroom.vectorStoreId,
-                    documentName: document.name,
-                    filePath,
-                    storageType: primaryVersion.storageType,
-                    contentType,
-                    metadata: fileMetadata,
-                  },
-                  {
-                    idempotencyKey: `ai-index-dataroom-${dataroom.id}-${primaryVersion.id}`,
-                    tags: [
-                      `team_${teamId}`,
-                      `dataroom_${dataroom.id}`,
-                      `document_${document.id}`,
-                      `version_${primaryVersion.id}`,
-                    ],
-                  },
-                ),
-              );
-            }
-          } catch (error) {
-            console.error("Error triggering AI indexing for document:", error);
-            // Don't fail the document add, just log the error
-          }
-        }
-      }
 
       return res.status(200).json({
         message: "Document added to dataroom!",

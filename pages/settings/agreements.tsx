@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 
 import { useTeam } from "@/context/team-context";
-import { PlanEnum } from "@/ee/stripe/constants";
+import { PlanEnum } from "@/cx/plan";
 import { CircleHelpIcon, FileTextIcon } from "lucide-react";
 import { mutate } from "swr";
 
@@ -105,7 +105,6 @@ export default function NdaAgreements() {
                   content="How to require NDA agreement before viewing documents?"
                   key="nda-help"
                   linkText="Learn more"
-                  link="https://www.papermark.com/help/article/require-nda-to-view"
                 >
                   <CircleHelpIcon className="h-4 w-4 text-gray-400" />
                 </BadgeTooltip>

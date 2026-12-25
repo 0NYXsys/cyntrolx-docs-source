@@ -3,13 +3,13 @@
 import Link from "next/link";
 
 import { useTeam } from "@/context/team-context";
-import { PlanEnum } from "@/ee/stripe/constants";
+import { PlanEnum } from "@/cx/plan";
 import { ChevronRight, CrownIcon, type LucideIcon } from "lucide-react";
 
 import { useAnalytics } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 
-import { Shimmer } from "@/components/ai-elements/shimmer";
+import { Shimmer } from "@/components/ui/shimmer";
 import {
   Collapsible,
   CollapsibleContent,

@@ -1,3 +1,4 @@
+import { boundedArray } from "@/cx/bounded-array";
 import { z } from "zod";
 
 // --- Viewer notification preferences (external viewers for dataroom change notifications) ---
@@ -19,6 +20,7 @@ export type NotificationFrequency = ViewerNotificationFrequency;
 export const ZViewerNotificationPreferencesSchema = z
   .object({
     dataroom: z.record(
+      z.string(),
       z.object({
         enabled: z.boolean(),
         frequency: ViewerNotificationFrequency.optional().default("instant"),
@@ -65,7 +67,8 @@ export const ZNotificationPreferenceSchema = z.object({
 });
 
 export const ZUpdateNotificationPreferencesSchema = z.object({
-  preferences: z.array(ZNotificationPreferenceSchema).min(1),
+  // One entry per notification type; the cap is checked before parsing.
+  preferences: boundedArray(ZNotificationPreferenceSchema, 100, { min: 1 }),
 });
 
 export type NotificationPreferenceDefaults = {

@@ -1,30 +1,7 @@
-import { Ratelimit } from "@upstash/ratelimit";
-import { Redis } from "@upstash/redis";
+// Modified for CyntrolX Docs (2026-11-14): self-hosted Redis via ioredis, and
+// a first-party rate limiter. This file keeps the import path core uses.
+import { redis } from "@/cx/redis";
 
-export const redis = new Redis({
-  url: process.env.UPSTASH_REDIS_REST_URL as string,
-  token: process.env.UPSTASH_REDIS_REST_TOKEN as string,
-});
-
-export const lockerRedisClient = new Redis({
-  url: process.env.UPSTASH_REDIS_REST_LOCKER_URL as string,
-  token: process.env.UPSTASH_REDIS_REST_LOCKER_TOKEN as string,
-});
-
-// Create a new ratelimiter, that allows 10 requests per 10 seconds by default
-export const ratelimit = (
-  requests: number = 10,
-  seconds:
-    | `${number} ms`
-    | `${number} s`
-    | `${number} m`
-    | `${number} h`
-    | `${number} d` = "10 s",
-) => {
-  return new Ratelimit({
-    redis: redis,
-    limiter: Ratelimit.slidingWindow(requests, seconds),
-    analytics: true,
-    prefix: "papermark",
-  });
-};
+export { redis };
+export const lockerRedisClient = redis;
+export { ratelimit } from "@/cx/ratelimit";

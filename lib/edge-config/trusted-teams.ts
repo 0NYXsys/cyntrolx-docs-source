@@ -1,20 +1,9 @@
-import { get } from "@vercel/edge-config";
+// Modified for CyntrolX Docs (2026-11-14): trusted teams come from
+// TRUSTED_TEAM_IDS instead of a hosted key-value store.
+import { trustedTeamIds } from "@/cx/settings";
 
-export const isTrustedTeam = async (teamId: string): Promise<boolean> => {
-  if (!process.env.EDGE_CONFIG) {
-    return false;
-  }
+export const isTrustedTeam = async (teamId: string): Promise<boolean> =>
+  trustedTeamIds().has(teamId);
 
-  let trustedTeams: string[] = [];
-  try {
-    const result = await get("trustedTeams");
-    trustedTeams = Array.isArray(result)
-      ? result.filter((item): item is string => typeof item === "string")
-      : [];
-  } catch (e) {
-    // Already initialized as empty array
-  }
-
-  if (trustedTeams.length === 0) return false;
-  return trustedTeams.includes(teamId);
-};
+/** Keywords that block embedded links (BLOCKED_LINK_KEYWORDS). */
+export { blockedLinkKeywords } from "@/cx/settings";

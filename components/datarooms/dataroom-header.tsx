@@ -3,7 +3,6 @@ import Link from "next/link";
 import { BellRingIcon, Loader2Icon, LockIcon, SnowflakeIcon } from "lucide-react";
 
 import { useDataroom } from "@/lib/swr/use-dataroom";
-import { useFreezeProgress } from "@/ee/features/dataroom-freeze/lib/swr/use-freeze-progress";
 
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -27,12 +26,10 @@ export const DataroomHeader = ({
 }) => {
   const { dataroom } = useDataroom();
 
-  const { isArchiveInProgress, progress, progressText } = useFreezeProgress({
-    dataroomId: dataroom?.id,
-    isFrozen: dataroom?.isFrozen ?? false,
-    frozenAt: dataroom?.frozenAt ?? null,
-    freezeArchiveUrl: dataroom?.freezeArchiveUrl ?? null,
-  });
+  // CyntrolX Docs: freezing a data room is an upstream enterprise feature.
+  const isArchiveInProgress = false;
+  const progress = 0;
+  const progressText = "";
 
   return (
     <section className="mb-4">

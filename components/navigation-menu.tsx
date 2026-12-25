@@ -5,7 +5,7 @@ import { useRouter } from "next/router";
 
 import * as React from "react";
 
-import { PlanEnum } from "@/ee/stripe/constants";
+import { PlanEnum } from "@/cx/plan";
 import { CrownIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";

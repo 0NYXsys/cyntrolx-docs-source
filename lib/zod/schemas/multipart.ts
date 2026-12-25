@@ -1,3 +1,4 @@
+import { boundedArray } from "@/cx/bounded-array";
 import { z } from "zod";
 
 // Schema for multipart upload part
@@ -35,7 +36,11 @@ const MultipartGetPartUrlsSchema = MultipartBaseSchema.extend({
 const MultipartCompleteSchema = MultipartBaseSchema.extend({
   action: z.literal("complete"),
   uploadId: z.string().min(1, "uploadId is required for complete action"),
-  parts: z.array(MultipartPartSchema).min(1, "At least one part is required"),
+  // S3 allows at most 10,000 parts; the cap is checked before parsing.
+  parts: boundedArray(MultipartPartSchema, 10_000, {
+    min: 1,
+    minMessage: "At least one part is required",
+  }),
 });
 
 // Union schema for all multipart actions

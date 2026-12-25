@@ -2,16 +2,6 @@ import dynamic from "next/dynamic";
 
 import { useMemo } from "react";
 
-import { ViewerChatPanel } from "@/ee/features/ai/components/viewer-chat-panel";
-import {
-  ViewerChatLayout,
-  ViewerChatProvider,
-} from "@/ee/features/ai/components/viewer-chat-provider";
-import { ViewerChatToggle } from "@/ee/features/ai/components/viewer-chat-toggle";
-import {
-  ConversationSidebarLayout,
-  ConversationSidebarProvider,
-} from "@/ee/features/conversations/components/viewer/conversation-sidebar-provider";
 import {
   Brand,
   DataroomBrand,
@@ -31,12 +21,10 @@ import { useMediaQuery } from "@/lib/utils/use-media-query";
 
 import { DEFAULT_DOCUMENT_VIEW_TYPE } from "@/components/view/document-view";
 import { NotionPage } from "@/components/view/viewer/notion-page";
-import PDFViewer from "@/components/view/viewer/pdf-default-viewer";
 
 import { DEFAULT_DATAROOM_DOCUMENT_VIEW_TYPE } from "./dataroom/dataroom-document-view";
 import LinkPreview from "./link-preview";
 import { TNavData } from "./nav";
-import AdvancedExcelViewer from "./viewer/advanced-excel-viewer";
 import DownloadOnlyViewer from "./viewer/download-only-viewer";
 import HtmlViewer from "./viewer/html-viewer";
 import ImageViewer from "./viewer/image-viewer";
@@ -46,6 +34,11 @@ import VideoViewer from "./viewer/video-viewer";
 
 const ExcelViewer = dynamic(
   () => import("@/components/view/viewer/excel-viewer"),
+  { ssr: false },
+);
+// pdf.js is browser-only: keep it out of the server bundle (react-pdf 9).
+const PDFViewer = dynamic(
+  () => import("@/components/view/viewer/pdf-default-viewer"),
   { ssr: false },
 );
 
@@ -111,11 +104,7 @@ export default function ViewData({
   });
 
   const viewerId = "viewerId" in viewData ? viewData.viewerId : undefined;
-  const conversationsEnabled =
-    !!dataroomId &&
-    ("conversationsEnabled" in viewData
-      ? viewData.conversationsEnabled
-      : false);
+  const conversationsEnabled = false;
   const allowDownload =
     document.downloadOnly ||
     isDownloadAllowed(canDownload, link.allowDownload ?? false);
@@ -162,24 +151,8 @@ export default function ViewData({
     ],
   );
 
-  // Check if agents are enabled (returned from views API after access is granted)
-  const agentsEnabled =
-    "agentsEnabled" in viewData ? viewData.agentsEnabled : false;
-
   return (
-    <ConversationSidebarProvider>
-      <ViewerChatProvider
-        enabled={agentsEnabled}
-        documentId={document.id}
-        documentName={document.name}
-        dataroomId={dataroomId}
-        dataroomName={dataroomName}
-        linkId={link.id}
-        viewId={viewData.viewId}
-        viewerId={"viewerId" in viewData ? viewData.viewerId : undefined}
-      >
-        <ViewerChatLayout>
-          <ConversationSidebarLayout>
+    <>
             {notionData?.recordMap ? (
               <NotionPage
                 recordMap={notionData.recordMap}
@@ -219,13 +192,6 @@ export default function ViewData({
                 sheetData={viewData.sheetData}
                 screenshotProtectionEnabled={link.enableScreenshotProtection!}
                 confidentialViewEnabled={!!link.enableConfidentialView}
-                navData={navData}
-              />
-            ) : viewData.fileType === "sheet" && useAdvancedExcelViewer ? (
-              <AdvancedExcelViewer
-                file={viewData.file!}
-                versionNumber={document.versions[0].versionNumber}
-                screenshotProtectionEnabled={link.enableScreenshotProtection!}
                 navData={navData}
               />
             ) : viewData.fileType === "image" ? (
@@ -304,13 +270,6 @@ export default function ViewData({
                 navData={navData}
               />
             )}
-          </ConversationSidebarLayout>
-        </ViewerChatLayout>
-
-        {/* AI Chat Components */}
-        <ViewerChatPanel />
-        <ViewerChatToggle />
-      </ViewerChatProvider>
-    </ConversationSidebarProvider>
+    </>
   );
 }

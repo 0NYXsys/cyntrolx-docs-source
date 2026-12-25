@@ -89,7 +89,7 @@ export function EditFolderModal({
 
     const validation = editFolderSchema.safeParse({ name: folderName });
     if (!validation.success) {
-      return toast.error(validation.error.errors[0].message);
+      return toast.error(validation.error.issues[0].message);
     }
 
     setLoading(true);

@@ -1,4 +1,5 @@
 import { NextApiRequest, NextApiResponse } from "next";
+import { assertStorageUrl } from "@/cx/storage/url-guard";
 
 import * as mupdf from "mupdf";
 
@@ -22,7 +23,8 @@ export default async (req: NextApiRequest, res: NextApiResponse) => {
   try {
     const { url } = req.body as { url: string };
     // Fetch the PDF data
-    const response = await fetch(url);
+    // CyntrolX Docs: only the install's storage may be fetched (SSRF guard).
+    const response = await fetch(assertStorageUrl(url).toString());
     // Convert the response to an ArrayBuffer
     const pdfData = await response.arrayBuffer();
     // Create a MuPDF instance

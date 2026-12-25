@@ -10,8 +10,8 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { getServerSession } from "next-auth";
 import path from "node:path";
 
-import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
-import { getLimits } from "@/ee/limits/server";
+import { isTeamPausedById } from "@/cx/plan";
+import { getLimits } from "@/cx/limits";
 import {
   FREE_PLAN_ACCEPTED_FILE_TYPES,
   ONE_HOUR,

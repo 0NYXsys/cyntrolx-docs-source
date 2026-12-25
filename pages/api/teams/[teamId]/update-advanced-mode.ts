@@ -1,3 +1,4 @@
+import { ADVANCED_EXCEL_MODE_UNAVAILABLE } from "@/cx/settings";
 import { NextApiRequest, NextApiResponse } from "next";
 
 import { Session } from "next-auth";
@@ -29,6 +30,9 @@ export default async function handle(
 
     const { teamId } = req.query as { teamId: string };
     const { enableExcelAdvancedMode } = req.body;
+    if (enableExcelAdvancedMode) {
+      return res.status(400).json({ error: ADVANCED_EXCEL_MODE_UNAVAILABLE });
+    }
 
     try {
       // Verify user is part of the team

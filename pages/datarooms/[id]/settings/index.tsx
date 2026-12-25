@@ -1,9 +1,6 @@
 import { useState } from "react";
 
 import { useTeam } from "@/context/team-context";
-import { AgentsSettingsCard } from "@/ee/features/ai/components/agents-settings-card";
-import { RequestListSettingsCard } from "@/ee/features/request-lists/components/request-list-settings-card";
-import { useRequestListFeatureEnabled } from "@/ee/features/request-lists/lib/use-request-list-feature";
 import { Check, CircleHelpIcon, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { mutate } from "swr";
@@ -32,7 +29,6 @@ export default function Settings() {
   const teamInfo = useTeam();
   const teamId = teamInfo?.currentTeam?.id;
   const { isDataroomMember } = useSelfMembership();
-  const isRequestListEnabled = useRequestListFeatureEnabled();
   const [isCopied, setIsCopied] = useState(false);
 
   if (!dataroom) {
@@ -52,7 +48,6 @@ export default function Settings() {
               linkText="Learn more"
               content="Learn about data room configuration options."
               key="settings"
-              link="https://www.papermark.com/help/article/create-data-room"
             >
               <CircleHelpIcon className="h-4 w-4 shrink-0 text-muted-foreground hover:text-foreground" />
             </BadgeTooltip>
@@ -165,22 +160,6 @@ export default function Settings() {
               initialTags={dataroom.tags}
             />
 
-            {/* AI Agents Settings */}
-            <AgentsSettingsCard
-              dataroomId={dataroom.id}
-              teamId={teamId!}
-              agentsEnabled={dataroom.agentsEnabled}
-              vectorStoreId={dataroom.vectorStoreId}
-            />
-
-            {/* Request List Settings */}
-            {isRequestListEnabled && (
-              <RequestListSettingsCard
-                dataroomId={dataroom.id}
-                teamId={teamId!}
-                requestListEnabled={dataroom.requestListEnabled}
-              />
-            )}
 
             {!isDataroomMember && (
               <DuplicateDataroom dataroomId={dataroom.id} teamId={teamId} />
@@ -189,7 +168,7 @@ export default function Settings() {
               <CardHeader>
                 <CardTitle>Dataroom ID</CardTitle>
                 <CardDescription>
-                  Unique ID of your dataroom on Papermark.
+                  Unique ID of this data room.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -224,7 +203,7 @@ export default function Settings() {
               <CardFooter className="flex items-center justify-between rounded-b-lg border-t bg-muted px-6 py-6">
                 <p className="text-sm text-muted-foreground transition-colors">
                   Used to identify your dataroom when interacting with the
-                  Papermark API.
+                  API.
                 </p>
               </CardFooter>
             </Card>

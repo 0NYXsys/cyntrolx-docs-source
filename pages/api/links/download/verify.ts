@@ -1,3 +1,5 @@
+// Restored from the AGPL core for CyntrolX Docs (2026-11-14) without the
+// third-party chat notification.
 import { NextApiRequest, NextApiResponse } from "next";
 
 import { parse } from "cookie";

@@ -64,7 +64,9 @@ function DeleteTeamModal({
           });
           await mutate("/api/teams");
           console.log("teamsCount", teamsCount);
-          teamsCount > 1 ? router.push("/documents") : signOut();
+          teamsCount > 1
+            ? router.push("/documents")
+            : signOut({ callbackUrl: "/login?signed_out=1" });
           resolve(null);
         } else {
           setDeleting(false);

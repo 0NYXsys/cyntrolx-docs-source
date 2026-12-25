@@ -1,6 +1,10 @@
+// Modified for CyntrolX Docs (2026-11-14): files are S3 objects. Rows marked
+// with the legacy hosted-blob storage type hold a full URL and are returned
+// unchanged. Server-side presigning stays inside the container.
 import { DocumentStorageType } from "@prisma/client";
-import { getDownloadUrl } from "@vercel/blob";
 import { match } from "ts-pattern";
+
+import { internalUrl } from "@/cx/brand";
 
 export type GetFileOptions = {
   type: DocumentStorageType;
@@ -24,13 +28,7 @@ export const getFile = async ({
   responseContentDisposition,
 }: GetFileOptions): Promise<string> => {
   const url = await match(type)
-    .with(DocumentStorageType.VERCEL_BLOB, () => {
-      if (isDownload) {
-        return getDownloadUrl(data);
-      } else {
-        return data;
-      }
-    })
+    .with(DocumentStorageType.VERCEL_BLOB, () => data)
     .with(DocumentStorageType.S3_PATH, async () =>
       getFileFromS3(data, expiresIn, responseContentDisposition),
     )
@@ -93,7 +91,7 @@ const getFileFromS3 = async (
 
   if (isServer) {
     return fetchPresignedUrl(
-      `${process.env.NEXT_PUBLIC_BASE_URL}/api/file/s3/get-presigned-get-url`,
+      `${internalUrl()}/api/file/s3/get-presigned-get-url`,
       {
         "Content-Type": "application/json",
         Authorization: `Bearer ${process.env.INTERNAL_API_KEY}`,

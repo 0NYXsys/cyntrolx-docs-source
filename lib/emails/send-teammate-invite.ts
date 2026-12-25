@@ -18,7 +18,7 @@ export const sendTeammateInviteEmail = async ({
   try {
     await sendEmail({
       to: to,
-      subject: `You are invited to join team`,
+      subject: `You are invited to a CyntrolX Docs workspace`,
       react: TeamInvitation({
         senderName,
         senderEmail,

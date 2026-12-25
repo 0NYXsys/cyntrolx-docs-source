@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { PlanEnum } from "@/ee/stripe/constants";
+import { PlanEnum } from "@/cx/plan";
 import { CrownIcon, ListOrderedIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 

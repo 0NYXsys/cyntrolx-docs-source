@@ -1,51 +1,14 @@
-import { emptyAnalytics, jitsuAnalytics } from "@jitsu/js";
-import { posthog } from "posthog-js";
-
-import { getPostHogConfig } from "@/lib/posthog";
-import { AnalyticsEvents } from "@/lib/types";
+// Modified for CyntrolX Docs (2026-11-14): no product telemetry. The upstream
+// build sent usage events to hosted analytics services; a self-hosted install
+// sends nothing. The functions remain so call sites need no changes.
+import type { AnalyticsEvents } from "@/lib/types";
 
 export function useAnalytics() {
-  const isPostHogEnabled = getPostHogConfig();
-
-  /**
-   * Capture an analytic event.
-   *
-   * @param event The event name.
-   * @param properties Properties to attach to the event.
-   */
-  const capture = (event: string, properties?: Record<string, unknown>) => {
-    if (!isPostHogEnabled) {
-      return;
-    }
-
-    posthog.capture(event, properties);
-  };
-
-  const identify = (
-    distinctId?: string,
-    properties?: Record<string, unknown>,
-  ) => {
-    if (!isPostHogEnabled) {
-      return;
-    }
-
-    posthog.identify(distinctId, properties);
-  };
-
   return {
-    capture,
-    identify,
+    capture: (_event: string, _properties?: Record<string, unknown>) => {},
+    identify: (_distinctId?: string, _properties?: Record<string, unknown>) => {},
   };
 }
 
-// For server-side tracking
-const analytics =
-  process.env.JITSU_HOST && process.env.JITSU_WRITE_KEY
-    ? jitsuAnalytics({
-        host: process.env.JITSU_HOST,
-        writeKey: process.env.JITSU_WRITE_KEY,
-      })
-    : emptyAnalytics;
-
-export const identifyUser = (userId: string) => analytics.identify(userId);
-export const trackAnalytics = (args: AnalyticsEvents) => analytics.track(args);
+export const identifyUser = async (_userId: string) => {};
+export const trackAnalytics = async (_args: AnalyticsEvents) => {};

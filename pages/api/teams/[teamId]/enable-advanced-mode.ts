@@ -1,3 +1,4 @@
+import { ADVANCED_EXCEL_MODE_UNAVAILABLE } from "@/cx/settings";
 import { NextApiRequest, NextApiResponse } from "next";
 
 import { Session } from "next-auth";
@@ -40,6 +41,9 @@ export default async function handle(
     const { enableExcelAdvancedMode } = req.body as {
       enableExcelAdvancedMode: boolean;
     };
+    if (enableExcelAdvancedMode) {
+      return res.status(400).json({ error: ADVANCED_EXCEL_MODE_UNAVAILABLE });
+    }
 
     const team = await prisma.team.findFirst({
       where: {

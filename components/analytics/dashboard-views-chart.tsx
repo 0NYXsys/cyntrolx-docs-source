@@ -208,7 +208,7 @@ export default function DashboardViewsChart({
         >
           <XAxis
             dataKey="name"
-            stroke="#888888"
+            stroke="#9a91ad"
             fontSize={12}
             tickLine={false}
             axisLine={false}
@@ -216,7 +216,7 @@ export default function DashboardViewsChart({
             interval="preserveStartEnd"
           />
           <YAxis
-            stroke="#888888"
+            stroke="#9a91ad"
             fontSize={12}
             tickLine={false}
             axisLine={false}
@@ -262,7 +262,7 @@ export default function DashboardViewsChart({
           />
           <Bar
             dataKey="views"
-            fill="rgb(16 185 129)"
+            fill="#713dff"
             stroke="rgb(16 185 129)"
             strokeWidth={1}
             radius={[0, 0, 0, 0]}

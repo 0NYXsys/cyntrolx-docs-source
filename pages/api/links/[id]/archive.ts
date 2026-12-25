@@ -1,6 +1,6 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { waitUntil } from "@vercel/functions";
+import { waitUntil } from "@/cx/background";
 import { getServerSession } from "next-auth/next";
 
 import { dashboardLinkInclude } from "@/lib/api/links/dashboard-include";
@@ -10,10 +10,6 @@ import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
 
 import { authOptions } from "../../auth/[...nextauth]";
-
-export const config = {
-  supportsResponseStreaming: true,
-};
 
 export default async function handle(
   req: NextApiRequest,

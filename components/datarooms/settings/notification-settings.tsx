@@ -1,5 +1,5 @@
 import { useTeam } from "@/context/team-context";
-import { PlanEnum } from "@/ee/stripe/constants";
+import { PlanEnum } from "@/cx/plan";
 import { BadgeCheckIcon, CrownIcon } from "lucide-react";
 import { toast } from "sonner";
 import useSWR from "swr";

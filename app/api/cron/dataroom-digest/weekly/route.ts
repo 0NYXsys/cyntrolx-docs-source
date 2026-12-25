@@ -1,22 +1,20 @@
 import { NextResponse } from "next/server";
 
-import { receiver } from "@/lib/cron";
+import { verifyCronSecret } from "@/cx/cron";
 import { processDataroomDigest } from "@/lib/emails/process-dataroom-digest";
 import { log } from "@/lib/utils";
 
 // Runs weekly on Monday at 9 AM UTC (0 9 * * 1)
 export const maxDuration = 300;
+// No Next.js data cache for fetch() here (CVE-2026-64647, CVE-2026-64648,
+// GHSA-pc58-hwjq-p385; see docs/SECURITY-ADVISORIES.md).
+export const fetchCache = "force-no-store";
 
 export async function POST(req: Request) {
-  const body = await req.json();
-  if (process.env.VERCEL === "1") {
-    const isValid = await receiver.verify({
-      signature: req.headers.get("Upstash-Signature") || "",
-      body: JSON.stringify(body),
-    });
-    if (!isValid) {
-      return new Response("Unauthorized", { status: 401 });
-    }
+  // Modified for CyntrolX Docs (2026-11-14): the worker runs this digest on
+  // its own schedule; this endpoint is for manual runs and needs CRON_SECRET.
+  if (!verifyCronSecret(req.headers.get("authorization"))) {
+    return new Response("Unauthorized", { status: 401 });
   }
 
   try {

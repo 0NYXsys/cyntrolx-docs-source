@@ -1,6 +1,6 @@
 import React, { ButtonHTMLAttributes, useState } from "react";
 
-import { PlanEnum } from "@/ee/stripe/constants";
+import { PlanEnum } from "@/cx/plan";
 import { CrownIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -76,7 +76,6 @@ export function UpgradeButton({
         open={open}
         setOpen={setOpen}
         highlightItem={highlightItem}
-        hideItems={hideItems}
       />
     </>
   );

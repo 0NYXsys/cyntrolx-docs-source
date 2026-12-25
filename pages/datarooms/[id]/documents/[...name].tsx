@@ -11,7 +11,6 @@ import {
   useDataroomSearch,
 } from "@/lib/swr/use-dataroom";
 
-import DownloadDataroomButton from "@/components/datarooms/actions/download-dataroom";
 import GenerateIndexButton from "@/components/datarooms/actions/generate-index-button";
 import RebuildIndexButton from "@/components/datarooms/actions/rebuild-index-button";
 import { BreadcrumbComponent } from "@/components/datarooms/dataroom-breadcrumb";
@@ -67,11 +66,6 @@ export default function Documents() {
                   teamId={teamInfo?.currentTeam?.id!}
                   dataroomId={dataroom?.id!}
                   disabled={dataroom?.isFrozen}
-                />
-                <DownloadDataroomButton
-                  teamId={teamInfo?.currentTeam?.id!}
-                  dataroomId={dataroom?.id!}
-                  dataroomName={dataroom?.name}
                 />
               </div>
               <div className="flex shrink-0 items-center gap-x-2">

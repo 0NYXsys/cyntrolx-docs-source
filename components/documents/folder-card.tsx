@@ -41,7 +41,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-import { DownloadProgressModal } from "../datarooms/download-progress-modal";
 import { SetUnifiedPermissionsModal } from "../datarooms/groups/set-unified-permissions-modal";
 import { MoveToDataroomFolderModal } from "../datarooms/move-dataroom-folder-modal";
 import { EditFolderModal } from "../folders/edit-folder-modal";
@@ -387,10 +386,6 @@ export default function FolderCard({
               </DropdownMenuItem>
               {isDataroom && dataroomId ? (
                 <>
-                  <DropdownMenuItem onClick={handleDownloadFolder}>
-                    <DownloadIcon className="mr-2 h-4 w-4" />
-                    Download folder
-                  </DropdownMenuItem>
                   <DropdownMenuItem
                     onClick={(e) => {
                       e.preventDefault();
@@ -507,16 +502,6 @@ export default function FolderCard({
               itemType: "folder",
             },
           ]}
-        />
-      ) : null}
-      {downloadJobId && dataroomId && teamInfo?.currentTeam?.id ? (
-        <DownloadProgressModal
-          isOpen
-          onClose={() => setDownloadJobId(null)}
-          jobId={downloadJobId}
-          folderName={folder.name}
-          teamId={teamInfo.currentTeam.id}
-          dataroomId={dataroomId}
         />
       ) : null}
     </>

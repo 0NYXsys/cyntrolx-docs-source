@@ -58,7 +58,10 @@ const schema = z.object({
     .nullish()
     .describe("The description of the tag to create."),
   color: z.enum(tagColors, {
-    required_error: "Please select a color for the tag",
+    error: (issue) =>
+      issue.input === undefined
+        ? "Please select a color for the tag"
+        : undefined,
   }),
 });
 
@@ -136,7 +139,7 @@ export default function TagSetting() {
     console.log(validation);
 
     if (!validation.success) {
-      return toast.error(validation.error.errors[0].message);
+      return toast.error(validation.error.issues[0].message);
     }
 
     setTagForm((prev) => ({

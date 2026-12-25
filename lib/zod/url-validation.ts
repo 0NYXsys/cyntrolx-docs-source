@@ -80,14 +80,11 @@ const createFilePathValidator = () => {
 
             const isValidNotionDomain = isStandardNotionHostname(hostname);
 
-            // Check for vercel blob storage
-            let isVercelBlob = false;
-            if (process.env.VERCEL_BLOB_HOST) {
-              isVercelBlob = hostname.startsWith(process.env.VERCEL_BLOB_HOST);
-            }
-
-            // If it's not a standard Notion domain or Vercel blob, check if it's a custom Notion domain
-            if (!isValidNotionDomain && !isVercelBlob) {
+            // Modified for CyntrolX Docs (2026-11-14): absolute URLs on a
+            // hosted blob store (upstream's VERCEL_BLOB_HOST) are not
+            // accepted; files live in the operator's S3 bucket.
+            // If it's not a standard Notion domain, check if it's a custom Notion domain
+            if (!isValidNotionDomain) {
               try {
                 let pageId = parsePageId(path);
                 if (!pageId) {
@@ -102,7 +99,7 @@ const createFilePathValidator = () => {
               }
             }
 
-            return isValidNotionDomain || isVercelBlob;
+            return isValidNotionDomain;
           } catch {
             return false;
           }
@@ -207,9 +204,10 @@ export const documentUploadSchema = z
     url: z.string().min(1, "URL is required"), // Use string for now, will validate based on type
     storageType: z
       .enum(["S3_PATH", "VERCEL_BLOB"], {
-        errorMap: () => ({ message: "Invalid storage type" }),
+        error: "Invalid storage type",
       })
-      .default("VERCEL_BLOB")
+      // zod 3 never applied a default under .optional(); zod 4 would. Keep it
+      // undefined when omitted (the database default is VERCEL_BLOB anyway).
       .optional(),
     numPages: z.number().int().positive().optional(),
     type: z.enum(
@@ -218,9 +216,7 @@ export const documentUploadSchema = z
         ...string[],
       ],
       {
-        errorMap: () => ({
-          message: `File type must be one of: ${SUPPORTED_DOCUMENT_SIMPLE_TYPES.join(", ")}`,
-        }),
+        error: `File type must be one of: ${SUPPORTED_DOCUMENT_SIMPLE_TYPES.join(", ")}`,
       },
     ),
     folderPathName: z.string().optional(),
@@ -231,7 +227,7 @@ export const documentUploadSchema = z
           ...string[],
         ],
         {
-          errorMap: () => ({ message: "Unsupported content type" }),
+          error: "Unsupported content type",
         },
       )
       .or(z.literal("text/html")) // Allow text/html for Notion documents

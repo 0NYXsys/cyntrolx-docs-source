@@ -1,5 +1,4 @@
 import { useTeam } from "@/context/team-context";
-import FreezeSettings from "@/ee/features/dataroom-freeze/components/freeze-settings";
 
 import { usePlan } from "@/lib/swr/use-billing";
 import { useDataroom } from "@/lib/swr/use-dataroom";
@@ -32,15 +31,6 @@ export default function DangerZone() {
         </div>
 
         <div className="grid gap-6">
-          <FreezeSettings
-            dataroomId={dataroom.id}
-            dataroomName={dataroom.name}
-            isFrozen={dataroom.isFrozen}
-            frozenAt={dataroom.frozenAt}
-            frozenByUser={dataroom.frozenByUser ?? null}
-            freezeArchiveUrl={dataroom.freezeArchiveUrl}
-            freezeArchiveHash={dataroom.freezeArchiveHash}
-          />
 
           {canDelete ? (
             <DeleteDataroom

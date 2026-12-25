@@ -23,7 +23,13 @@ export default function Preview({
     metaFavicon: favicon,
   } = data;
 
-  const hostname = "papermark.com";
+  const hostname = (() => {
+    try {
+      return new URL(process.env.NEXT_PUBLIC_BASE_URL ?? "").host;
+    } catch {
+      return "docs.example.com";
+    }
+  })();
 
   return (
     <div>

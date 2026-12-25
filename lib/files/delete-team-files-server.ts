@@ -1,24 +1,15 @@
 import { DeleteObjectsCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
-import { del } from "@vercel/blob";
 
 import { getTeamS3ClientAndConfig } from "./aws-client";
 
+// Modified for CyntrolX Docs (2026-11-14): S3-compatible storage only.
 export type DeleteFilesOptions = {
   teamId: string;
-  data?: string[]; // urls for vercel, not needed for s3
+  data?: string[];
 };
 
-export const deleteFiles = async ({ teamId, data }: DeleteFilesOptions) => {
-  // run both delete functions in parallel
-  await Promise.allSettled([
-    deleteAllFilesFromS3Server(teamId),
-    data && deleteFileFromVercelServer(data),
-  ]);
-};
-
-const deleteFileFromVercelServer = async (urls: string[]) => {
-  const deleteUrlsPromises = urls.map((url) => del(url));
-  await Promise.allSettled(deleteUrlsPromises);
+export const deleteFiles = async ({ teamId }: DeleteFilesOptions) => {
+  await deleteAllFilesFromS3Server(teamId);
 };
 
 const deleteAllFilesFromS3Server = async (teamId: string) => {

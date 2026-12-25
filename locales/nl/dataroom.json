@@ -4,7 +4,6 @@
     "updatedOn": "Bijgewerkt {{date}}",
     "lastUpdated": "Laatst bijgewerkt {{date}}",
     "secureFooter": "Beveiligd door",
-    "papermark": "Papermark",
     "copyright": "© {{year}}{{name}}"
   },
   "tabs": {

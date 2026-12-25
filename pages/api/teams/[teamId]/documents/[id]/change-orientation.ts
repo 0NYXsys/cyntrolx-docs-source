@@ -31,7 +31,7 @@ export default async function handle(
     if (!parsed.success) {
       return res.status(400).json({
         error: "Invalid input",
-        details: parsed.error.errors,
+        details: parsed.error.issues,
       });
     }
     const { versionId, isVertical } = parsed.data;
